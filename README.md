@@ -1,1 +1,40 @@
-# golden-heart
+# Golden Heart
+
+A cozy 3D game set in Fairbanks, Alaska on the winter solstice. Ice fog has settled over the valley. Borrow a sled and a lead dog, relight four Heart Lanterns, and bring back the aurora. Each lantern lifts the fog a little, adds a dog to your team and adds a layer to the music.
+
+Inspired by [Zwergenwald](https://github.com/gnomework-studio/zwergenwald). All code and art here are new; everything is drawn and played from code, with no asset files.
+
+## Run it
+
+```
+npm install
+npm run dev           # play while you edit
+npm test              # world, movement, story and save tests
+npm run build         # normal build in dist/
+npm run build:single  # one self-contained page in dist-single/
+```
+
+## Controls
+
+| Action | Keyboard | Gamepad and touch |
+| --- | --- | --- |
+| Move | WASD or arrows | Left stick |
+| Jump, glide, sprint the team | Space | Jump button |
+| Ride or call the sled | Shift | Sled button |
+| Throw a snowball | F | Throw button |
+| Talk, ring, light | E | On-screen prompt |
+| Map | M | Map button |
+
+## Where things live
+
+| Change | File |
+| --- | --- |
+| Places, trails, hills, pickups | `src/world/geography.ts` |
+| Buildings and signs | `src/world/landmarks.ts` |
+| People, dogs, dialogue, objectives | `src/data/story.ts` |
+| Quest rules | `src/play/quests.ts` |
+| Walking and sledding feel | `src/play/player.ts` |
+| Sky and light for each act | `src/render/atmosphere.ts` |
+| Music and sound | `src/audio/audio.ts` |
+
+The map, forest clearings and tests all read from `geography.ts`, so moving a place there moves it everywhere.

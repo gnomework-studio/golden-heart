@@ -1,0 +1,84 @@
+import type { LanternId } from '../types';
+import { BOUND, PLACES } from '../world/geography';
+
+export const LANTERNS: readonly LanternId[] = ['creamers', 'icepark', 'dredge', 'northpole'];
+export const SAVE_KEY = 'golden-heart-save';
+export const SETTINGS_KEY = 'golden-heart-settings';
+
+export interface Save {
+  version: 1;
+  x: number;
+  z: number;
+  seconds: number;
+  hasLantern: boolean;
+  met: string[];
+  places: string[];
+  /** Quests whose keeper has explained what they need. */
+  started: LanternId[];
+  /** Quests finished, with the lantern ready to light. */
+  ready: LanternId[];
+  lit: LanternId[];
+  bells: number[];
+  nuggets: number[];
+  cocoa: string[];
+  soaked: boolean;
+  mailBest: number | null;
+  finale: boolean;
+}
+
+export const freshSave = (): Save => ({
+  version: 1, x: PLACES.plaza.x + 1, z: PLACES.plaza.z + 14, seconds: 0, hasLantern: false,
+  met: [], places: [], started: [], ready: [], lit: [], bells: [], nuggets: [], cocoa: [],
+  soaked: false, mailBest: null, finale: false,
+});
+
+/** Accepts anything that was in storage and returns something safe to play. */
+export function reviveSave(raw: unknown): Save {
+  const base = freshSave();
+  if (!raw || typeof raw !== 'object') return base;
+  const o = raw as Record<string, unknown>;
+  const num = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+  const list = <T>(v: unknown, ok: (x: unknown) => x is T): T[] => (Array.isArray(v) ? [...new Set(v.filter(ok))] : []);
+  const isStr = (x: unknown): x is string => typeof x === 'string';
+  const isLantern = (x: unknown): x is LanternId => LANTERNS.includes(x as LanternId);
+  const upTo = (n: number) => (x: unknown): x is number => Number.isInteger(x) && (x as number) >= 0 && (x as number) < n;
+  const lit = list(o.lit, isLantern);
+  const ready = [...new Set([...list(o.ready, isLantern), ...lit])];
+  return {
+    version: 1,
+    x: Math.max(-BOUND, Math.min(BOUND, num(o.x, base.x))),
+    z: Math.max(-BOUND, Math.min(BOUND, num(o.z, base.z))),
+    seconds: Math.max(0, num(o.seconds, 0)),
+    hasLantern: o.hasLantern === true || lit.length > 0,
+    met: list(o.met, isStr),
+    places: list(o.places, isStr),
+    started: [...new Set([...list(o.started, isLantern), ...ready])],
+    ready,
+    lit,
+    bells: list(o.bells, upTo(3)),
+    nuggets: list(o.nuggets, upTo(6)),
+    cocoa: list(o.cocoa, isStr),
+    soaked: o.soaked === true,
+    mailBest: typeof o.mailBest === 'number' && o.mailBest > 0 ? o.mailBest : null,
+    finale: o.finale === true && lit.length === LANTERNS.length,
+  };
+}
+
+/** Private browsing and sandboxed frames can throw on any storage access. */
+export const storage = {
+  read(key: string): unknown {
+    try {
+      const text = localStorage.getItem(key);
+      return text ? JSON.parse(text) : null;
+    } catch {
+      return null;
+    }
+  },
+  write(key: string, value: unknown): void {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      /* Playing without a save is fine. */
+    }
+  },
+};

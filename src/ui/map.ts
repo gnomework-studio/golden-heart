@@ -1,0 +1,123 @@
+import { BOUND, HALF, PLACE_LIST, TRAILS, heightAt, riverZ } from '../world/geography';
+import type { Save } from '../core/save';
+import { LANTERN_SPOT, type Objective } from '../data/story';
+
+let paper: HTMLCanvasElement | null = null;
+const SIZE = 900;
+const at = (v: number) => ((v + HALF) / (HALF * 2)) * SIZE;
+
+/** Relief-shaded valley drawn once from the same height function the player walks on. */
+function drawPaper(): HTMLCanvasElement {
+  const n = 300;
+  const small = document.createElement('canvas');
+  small.width = small.height = n;
+  const s = small.getContext('2d')!;
+  const img = s.createImageData(n, n);
+  const step = (HALF * 2) / n;
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const x = -HALF + (i + 0.5) * step;
+      const z = -HALF + (j + 0.5) * step;
+      const h = heightAt(x, z);
+      const light = (heightAt(x + 2, z + 2) - h) * 0.055;
+      const v = Math.max(0.72, Math.min(1.06, 0.97 - light + h * 0.0009));
+      const contour = Math.abs((h / 5) % 1) < 0.07 && h > 6 ? 0.93 : 1;
+      img.data.set([244 * v * contour, 233 * v * contour, 222 * v * contour, 255], (j * n + i) * 4);
+    }
+  }
+  s.putImageData(img, 0, 0);
+
+  const c = document.createElement('canvas');
+  c.width = c.height = SIZE;
+  const g = c.getContext('2d')!;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(small, 0, 0, SIZE, SIZE);
+  g.lineCap = g.lineJoin = 'round';
+  g.strokeStyle = '#86bccd';
+  g.lineWidth = 30;
+  g.beginPath();
+  for (let x = -HALF - 10; x <= HALF + 10; x += 4) g.lineTo(at(x), at(riverZ(x)));
+  g.stroke();
+  g.strokeStyle = '#a3584f';
+  g.lineWidth = 4;
+  g.setLineDash([2, 10]);
+  for (const line of TRAILS) {
+    g.beginPath();
+    for (const [x, z] of line) g.lineTo(at(x), at(z));
+    g.stroke();
+  }
+  g.setLineDash([]);
+  g.fillStyle = '#3d7283';
+  g.font = 'italic 600 21px Figtree, sans-serif';
+  g.save();
+  g.translate(at(66), at(riverZ(66)) + 7);
+  g.rotate(-0.12);
+  g.fillText('Chena River', 0, 0);
+  g.restore();
+  return c;
+}
+
+export function drawMap(canvas: HTMLCanvasElement, save: Save, x: number, z: number, yaw: number, team: { x: number; z: number } | null, goal: Objective): void {
+  paper ??= drawPaper();
+  canvas.width = canvas.height = SIZE;
+  const g = canvas.getContext('2d')!;
+  g.drawImage(paper, 0, 0);
+  g.textAlign = 'center';
+  for (const p of PLACE_LIST) {
+    const spot = LANTERN_SPOT[p.id as keyof typeof LANTERN_SPOT];
+    const px = at(p.x);
+    const py = at(p.z);
+    const lit = p.id === 'dome' ? save.finale : save.lit.includes(p.id as never);
+    if (spot || p.id === 'dome') {
+      g.save();
+      g.translate(px, py);
+      g.scale(17, 17);
+      g.beginPath();
+      g.moveTo(0, 0.9);
+      g.bezierCurveTo(-1.6, -0.2, -1, -1.4, 0, -0.55);
+      g.bezierCurveTo(1, -1.4, 1.6, -0.2, 0, 0.9);
+      g.fillStyle = lit ? '#f29a1f' : '#fbf4ee';
+      g.fill();
+      g.lineWidth = 0.16;
+      g.strokeStyle = '#2a2140';
+      g.stroke();
+      g.restore();
+    } else {
+      g.fillStyle = '#2a2140';
+      g.beginPath();
+      g.arc(px, py, 8, 0, 7);
+      g.fill();
+    }
+    g.font = '24px Caprasimo, Georgia, serif';
+    g.lineWidth = 6;
+    g.strokeStyle = '#f4e9deee';
+    const tx = Math.max(118, Math.min(SIZE - 118, px));
+    g.strokeText(p.name, tx, py + 40);
+    g.fillStyle = '#2a2140';
+    g.fillText(p.name, tx, py + 40);
+  }
+  g.strokeStyle = '#b93f3a';
+  g.lineWidth = 5;
+  g.beginPath();
+  g.arc(at(goal.x), at(goal.z), 25, 0, 7);
+  g.stroke();
+  if (team) {
+    g.fillStyle = '#b93f3a';
+    g.fillRect(at(team.x) - 6, at(team.z) - 6, 12, 12);
+  }
+  g.save();
+  g.translate(at(Math.max(-BOUND, Math.min(BOUND, x))), at(z));
+  g.rotate(Math.PI - yaw);
+  g.beginPath();
+  g.moveTo(0, -20);
+  g.lineTo(13, 14);
+  g.lineTo(0, 7);
+  g.lineTo(-13, 14);
+  g.closePath();
+  g.fillStyle = '#b93f3a';
+  g.fill();
+  g.lineWidth = 3;
+  g.strokeStyle = '#fff';
+  g.stroke();
+  g.restore();
+}

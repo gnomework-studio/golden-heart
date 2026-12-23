@@ -1,0 +1,566 @@
+import * as THREE from 'three';
+import { Kit, signFace } from '../art/kit';
+import type { Halos } from '../render/effects';
+import type { LanternId } from '../types';
+import type { Collision } from './collision';
+import { BRIDGE, HOMES, MAIL_GATES, PIPE_RUNS, PIPE_TOP, PLACES, heightAt, rng, riverZ } from './geography';
+
+export interface HeartLantern { x: number; y: number; z: number; set: (lit: boolean) => void }
+export interface Chime { x: number; y: number; z: number; color: number; ring: () => void; update: (dt: number) => void }
+export interface Spot { x: number; y: number; z: number }
+
+export interface Landmarks {
+  group: THREE.Group;
+  lanterns: Record<LanternId, HeartLantern>;
+  beacon: HeartLantern;
+  perches: Spot[];
+  chimes: Chime[];
+  gates: Array<{ x: number; z: number; mesh: THREE.Group }>;
+  fires: Spot[];
+  plumes: Array<Spot & { wide: number }>;
+  pool: { x: number; z: number; r: number; y: number };
+}
+
+const LOG = 0x8a5a3c;
+const LOG_DARK = 0x6e4530;
+const WINDOW = 0xffc26e;
+const SNOW = 0xf1f4fb;
+type Facing = 'n' | 's' | 'e' | 'w';
+const TURN: Record<Facing, number> = { s: 0, e: Math.PI / 2, n: Math.PI, w: -Math.PI / 2 };
+
+export function buildLandmarks(col: Collision, halos: Halos): Landmarks {
+  const group = new THREE.Group();
+  const fires: Spot[] = [];
+  const plumes: Landmarks['plumes'] = [];
+  const g = heightAt;
+  const finish = (k: Kit) => group.add(k.build());
+  const wall = (x: number, z: number, w: number, d: number, h: number, base = g(x, z), seeThrough = false) =>
+    col.addBox({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, minY: base - 2, maxY: base + h, seeThrough });
+  const sign = (title: string, sub: string, w: number, h: number, x: number, y: number, z: number, ry: number, bg?: string, ink?: string) => {
+    const m = signFace(title, sub, w, h, bg, ink);
+    m.position.set(x, y, z);
+    m.rotation.y = ry;
+    group.add(m);
+  };
+
+  // --- reusable pieces ---------------------------------------------------------------------
+
+  const cabin = (k: Kit, x: number, z: number, face: Facing, w = 6, d = 5, wallColor = LOG, roof = 0x5a3b46) => {
+    const y = g(x, z);
+    k.at(x, y, z, TURN[face]);
+    k.box(w + 0.3, 0.4, d + 0.3, 0x6d6677, 0, -0.2);
+    for (let i = 0; i < 6; i++) k.box(w + (i % 2 ? 0.28 : 0), 0.46, d + (i % 2 ? 0 : 0.28), i % 2 ? wallColor : (wallColor & 0xfefefe) - 0x0a0808, 0, 0.2 + i * 0.45);
+    k.gable(w, 1.75, d, wallColor, 0, 2.9);
+    k.gable(w + 1.1, 2.05, d + 1.7, roof, 0, 2.78);
+    k.gable(w + 1.25, 2.05, d + 1.75, SNOW, 0, 3.06);
+    k.box(1.15, 2.0, 0.12, 0x9c3f3b, -w * 0.18, 0.2, d / 2 + 0.1).ball(0.06, 0xe8c16a, -w * 0.18 + 0.4, 1.2, d / 2 + 0.2);
+    k.box(1.7, 0.18, 1.1, 0x8b6a54, -w * 0.18, 0, d / 2 + 0.7, { snow: true });
+    const windows: Array<[number, number, number]> = [[w * 0.26, d / 2 + 0.17, 0], [-w * 0.26, -d / 2 - 0.17, 0], [w * 0.26, -d / 2 - 0.17, 0], [w / 2 + 0.17, 0, 1], [-w / 2 - 0.17, 0, 1]];
+    const c = Math.cos(TURN[face]);
+    const s = Math.sin(TURN[face]);
+    for (const [wx, wz, side] of windows) {
+      const ry = side ? Math.PI / 2 : 0;
+      k.box(1.35, 1.15, 0.08, 0xf0e2cf, wx, 1.12, wz, { ry });
+      k.box(1.1, 0.9, 0.12, WINDOW, wx, 1.25, wz, { ry, finish: 'glow' });
+      k.box(0.07, 0.9, 0.16, 0xf0e2cf, wx, 1.25, wz, { ry });
+      k.box(1.45, 0.16, 0.34, SNOW, wx, 1.02, wz, { ry });
+      halos.add(x + wx * c + wz * s, y + 1.7, z - wx * s + wz * c, 3.4);
+    }
+    k.box(0.75, 1.9, 0.75, 0x77707f, w * 0.28, 3.6, -d * 0.12).box(0.9, 0.2, 0.9, SNOW, w * 0.28, 5.5, -d * 0.12);
+    plumes.push({ x: x + w * 0.28 * c - d * 0.12 * s, y: y + 5.8, z: z - w * 0.28 * s - d * 0.12 * c, wide: 0.3 });
+    // Icicles along the eaves
+    for (let i = 0; i < 9; i++) k.cone(0.05, 0.25 + ((i * 7) % 5) * 0.09, 0xcdeaf6, -w / 2 + (i * w) / 8, 2.56, d / 2 + 0.84, { rx: Math.PI, finish: 'ice' }, 5);
+    const flip = face === 'e' || face === 'w';
+    wall(x, z, (flip ? d : w) + 0.5, (flip ? w : d) + 0.5, 4.6);
+  };
+
+  const lampPost = (k: Kit, x: number, z: number, cane = false) => {
+    const y = g(x, z);
+    k.at(x, y, z);
+    if (cane) {
+      // North Pole's street lights really are striped like candy canes.
+      for (let i = 0; i < 9; i++) k.cyl(0.13, 0.13, 0.46, i % 2 ? 0xf7f3f0 : 0xd5382f, 0, i * 0.46);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 5) * Math.PI;
+        k.ball(0.15, i % 2 ? 0xf7f3f0 : 0xd5382f, 0.55 - Math.cos(a) * 0.55, 4.15 + Math.sin(a) * 0.6, 0);
+      }
+      k.ball(0.2, 0xffd9a0, 1.1, 3.85, 0, { finish: 'glow' });
+      halos.add(x + 1.1, y + 3.85, z, 4.6);
+    } else {
+      k.cyl(0.16, 0.22, 0.4, 0x3a3348).cyl(0.07, 0.09, 3.3, 0x3a3348, 0, 0.3);
+      k.cyl(0.2, 0.14, 0.42, 0xffd08a, 0, 3.55, 0, { finish: 'glow' }).cone(0.32, 0.24, 0x3a3348, 0, 3.97).cone(0.26, 0.16, SNOW, 0, 4.13);
+      halos.add(x, y + 3.75, z, 5);
+    }
+    col.addPost({ x, z, r: 0.2, minY: y, maxY: y + 4 });
+  };
+
+  const bulbs = (k: Kit, ax: number, ay: number, az: number, bx: number, by: number, bz: number) => {
+    const colors = [0xff7a62, 0xffcf6a, 0x7fe0c0, 0x86b8ff];
+    k.at(0, 0, 0);
+    const n = Math.max(4, Math.round(Math.hypot(bx - ax, bz - az) / 0.95));
+    for (let i = 1; i < n; i++) {
+      const t = i / n;
+      k.ball(0.1, colors[i % 4], ax + (bx - ax) * t, ay + (by - ay) * t - Math.sin(t * Math.PI) * 0.9, az + (bz - az) * t, { finish: 'glow' }, 0);
+    }
+  };
+
+  const fireBarrel = (k: Kit, x: number, z: number) => {
+    const y = g(x, z);
+    k.at(x, y, z).cyl(0.42, 0.4, 0.95, 0x6b4a42, 0, 0, 0, undefined, 10).cyl(0.44, 0.44, 0.08, 0x4a3430, 0, 0.6, 0, undefined, 10);
+    k.cone(0.3, 0.75, 0xff8b3d, 0, 0.85, 0, { finish: 'glow' }, 6).cone(0.17, 0.95, 0xffd27a, 0.03, 0.85, 0.02, { finish: 'glow' }, 5);
+    halos.add(x, y + 1.3, z, 6.5, 0xff9a4a);
+    col.addPost({ x, z, r: 0.42, minY: y, maxY: y + 1 });
+    fires.push({ x, y: y + 1.3, z });
+  };
+
+  const heartShape = (() => {
+    const s = new THREE.Shape();
+    s.moveTo(0, -0.55);
+    s.bezierCurveTo(-0.95, 0.1, -0.62, 0.85, 0, 0.36);
+    s.bezierCurveTo(0.62, 0.85, 0.95, 0.1, 0, -0.55);
+    return s;
+  })();
+
+  const heartLantern = (x: number, z: number, scale = 1): HeartLantern => {
+    const y = g(x, z);
+    const k = new Kit().at(x, y, z, 0, scale);
+    k.cyl(0.95, 1.15, 0.45, 0x7b7487, 0, 0, 0, { snow: true }, 8).cyl(0.62, 0.78, 0.5, 0x6d6677, 0, 0.45, 0, { snow: true }, 8);
+    k.cyl(0.16, 0.2, 0.9, LOG_DARK, 0, 0.95);
+    k.cyl(0.62, 0.42, 0.14, 0xc79a4b, 0, 1.8, 0, undefined, 6).cone(0.78, 0.55, 0xc79a4b, 0, 3.2, 0, undefined, 6).cone(0.6, 0.42, SNOW, 0, 3.38, 0, undefined, 6);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      k.bar(Math.cos(a) * 0.55, 1.9, Math.sin(a) * 0.55, Math.cos(a) * 0.62, 3.22, Math.sin(a) * 0.62, 0.035, 0xc79a4b);
+    }
+    finish(k);
+    const mat = new THREE.MeshBasicMaterial({ color: 0x51607f });
+    const heart = new THREE.Mesh(new THREE.ExtrudeGeometry(heartShape, { depth: 0.2, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.06, bevelSegments: 1 }).translate(0, 0, -0.1), mat);
+    heart.position.set(x, y + 2.5 * scale, z);
+    heart.scale.setScalar(0.72 * scale);
+    group.add(heart);
+    const halo = halos.add(x, y + 2.5 * scale, z, 0, 0xffa34d);
+    col.addPost({ x, z, r: 1.0 * scale, minY: y, maxY: y + 3.4 * scale });
+    heart.onBeforeRender = () => { heart.rotation.y = performance.now() * 0.0007; };
+    return {
+      x, y: y + 2.5 * scale, z,
+      set(lit) {
+        mat.color.set(lit ? 0xffa53c : 0x51607f);
+        if (lit) mat.color.multiplyScalar(2.4);
+        halos.set(halo, lit ? 11 * scale : 0);
+      },
+    };
+  };
+
+  // --- Golden Heart Plaza ------------------------------------------------------------------
+  {
+    const k = new Kit();
+    const { x, z, h: y } = PLACES.plaza;
+    k.at(x, y, z - 6);
+    k.cyl(2.5, 2.9, 0.5, 0x8d8598, 0, 0, 0, { snow: true }, 8).cyl(1.6, 1.9, 0.5, 0x7b7487, 0, 0.5, 0, { snow: true }, 8);
+    k.box(1.7, 5.2, 1.7, 0xa9654f, 0, 1).box(2.1, 0.3, 2.1, 0xd9cbbd, 0, 6.2, 0, { snow: true });
+    k.box(1.95, 1.9, 1.95, 0xb87059, 0, 6.5).box(2.4, 0.25, 2.4, 0xd9cbbd, 0, 8.4, 0, { snow: true }).cone(1.75, 1.9, 0x3f6b63, 0, 8.65, 0, { ry: Math.PI / 4 }, 4).cone(1.2, 1.25, SNOW, 0, 9.4, 0, { ry: Math.PI / 4 }, 4);
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      const o = { ry: a };
+      k.box(1.35, 1.35, 0.06, 0xffe9c4, Math.sin(a) * 1.0, 6.78, Math.cos(a) * 1.0, { ...o, finish: 'glow' });
+      // Hands stopped at 2:41, when the solstice sun goes down.
+      k.box(0.09, 0.42, 0.05, 0x3a2a30, Math.sin(a) * 1.05 + Math.cos(a) * 0.13, 7.4, Math.cos(a) * 1.05 - Math.sin(a) * 0.13, { ...o, rz: -0.9 });
+      k.box(0.07, 0.6, 0.05, 0x3a2a30, Math.sin(a) * 1.05 - Math.cos(a) * 0.25, 7.12, Math.cos(a) * 1.05 + Math.sin(a) * 0.25, { ...o, rz: 1.9 });
+    }
+    halos.add(x, y + 7.45, z - 6, 9);
+    col.addPost({ x, z: z - 6, r: 2.1, minY: y, maxY: y + 9 });
+    sign('Golden Heart Plaza', 'Fairbanks, Alaska', 3.6, 1.2, x, y + 2.1, z - 6 + 2.0, 0);
+    k.at(x, y, z - 6).box(3.8, 1.4, 0.12, LOG_DARK, 0, 1.4, 1.92).box(0.16, 1.5, 0.16, LOG_DARK, -1.6, 0, 1.9).box(0.16, 1.5, 0.16, LOG_DARK, 1.6, 0, 1.9);
+
+    const posts: Array<[number, number]> = [[-10, 40], [-12, 54], [10, 57], [-4, 67], [9, 39]];
+    posts.forEach(([px, pz]) => lampPost(k, px, pz));
+    posts.forEach(([px, pz], i) => {
+      const [qx, qz] = posts[(i + 1) % posts.length];
+      if (i !== 3) bulbs(k, px, g(px, pz) + 3.6, pz, qx, g(qx, qz) + 3.6, qz);
+    });
+    cabin(k, -19, 60, 'e', 7, 5.5, 0x7d5140, 0x3f5f62);
+    cabin(k, 20, 61, 'w', 6.5, 5, 0x9b5a45, 0x5a3b46);
+    cabin(k, 4, 74, 'n', 8, 5.5, 0x8a6a4a, 0x47506e);
+    sign('Chena Mercantile', 'Mukluks · Mail · Mustache wax', 3.4, 0.9, -15.95, y + 3.0, 60, Math.PI / 2, '#5b2d35');
+    sign('Two Rivers Cocoa', '', 3, 0.75, 17.1, y + 3.0, 61, -Math.PI / 2, '#2c4a5e');
+    fireBarrel(k, -6, 53);
+
+    // A pickup on an extension cord. At -40 an engine only starts if it has slept plugged in.
+    k.at(-17, y, 45, 0.5);
+    k.box(1.9, 0.65, 4.4, 0x44779a, 0, 0.55, 0, { snow: true }).box(1.75, 0.75, 1.6, 0x44779a, 0, 1.2, 0.35, { snow: true }).box(1.5, 0.5, 1.64, 0x223047, 0, 1.3, 0.35);
+    for (const [wx, wz] of [[-0.95, 1.4], [0.95, 1.4], [-0.95, -1.4], [0.95, -1.4]]) k.box(0.28, 0.72, 0.72, 0x25222c, wx, 0, wz); // Yes: square tires.
+    k.box(0.5, 0.18, 0.06, 0xfff0c8, -0.6, 0.85, 2.21).box(0.5, 0.18, 0.06, 0xfff0c8, 0.6, 0.85, 2.21);
+    k.bar(0, 0.7, 2.2, 0.6, 0.05, 3.2, 0.035, 0xe88534).bar(0.6, 0.05, 3.2, 1.6, 0.05, 3.6, 0.035, 0xe88534).box(0.14, 1.1, 0.14, 0x6b5a50, 1.6, 0, 3.6).box(0.3, 0.3, 0.2, 0xd8d2cc, 1.6, 0.9, 3.6);
+    col.addPost({ x: -17, z: 45, r: 1.9, minY: y, maxY: y + 1.8 });
+
+    // The antler arch by the river, at the head of the footbridge.
+    k.at(BRIDGE.x, g(BRIDGE.x, 45), 45.5);
+    const antlers = rng(7);
+    for (let i = 0; i <= 26; i++) {
+      const a = (i / 26) * Math.PI;
+      const ax = -Math.cos(a) * 3.9;
+      const ay = Math.sin(a) * 4.6;
+      k.ball(0.42, 0x7a6350, ax, ay, 0, undefined, 0);
+      for (let j = 0; j < 4; j++) {
+        const ta = a + (antlers() - 0.5) * 1.5;
+        const len = 0.7 + antlers() * 0.8;
+        k.bar(ax, ay, 0, ax - Math.cos(ta) * len, ay + Math.sin(ta) * len, (antlers() - 0.5) * 1.6, 0.05 + antlers() * 0.03, j % 2 ? 0xd9c8ae : 0xb59c7f);
+      }
+    }
+    for (const s of [-3.9, 3.9]) col.addPost({ x: BRIDGE.x + s, z: 45.5, r: 0.6, minY: y, maxY: y + 4 });
+
+    // Footbridge over the Chena
+    const len = BRIDGE.maxZ - BRIDGE.minZ;
+    const mid = (BRIDGE.maxZ + BRIDGE.minZ) / 2;
+    k.at(BRIDGE.x, BRIDGE.top, mid);
+    k.box(BRIDGE.halfWidth * 2, 0.4, len, 0x6b5a5a, 0, -0.42).box(BRIDGE.halfWidth * 2 - 0.4, 0.05, len, 0xdfe5f2, 0, -0.03);
+    for (const s of [-1, 1]) {
+      const rx = s * (BRIDGE.halfWidth - 0.05);
+      k.box(0.1, 0.1, len, 0x3f6b63, rx, 1.0).box(0.08, 0.08, len, 0x3f6b63, rx, 0.5);
+      for (let i = 0; i <= 14; i++) {
+        const pz = -len / 2 + (i * len) / 14;
+        k.box(0.13, 1.1, 0.13, 0x3f6b63, rx, 0, pz);
+        if (i % 2) k.ball(0.13, 0xffd08a, rx, 1.25, pz, { finish: 'glow' }, 0);
+        if (i % 4 === 1) halos.add(BRIDGE.x + rx, BRIDGE.top + 1.25, mid + pz, 2.6);
+      }
+      col.addBox({ minX: BRIDGE.x + rx - 0.1, maxX: BRIDGE.x + rx + 0.1, minZ: BRIDGE.minZ, maxZ: BRIDGE.maxZ, minY: BRIDGE.top - 0.4, maxY: BRIDGE.top + 1.1, seeThrough: true });
+    }
+    col.addBox({ minX: BRIDGE.x - 3, maxX: BRIDGE.x + 3, minZ: BRIDGE.minZ, maxZ: BRIDGE.maxZ, minY: BRIDGE.top - 0.42, maxY: BRIDGE.top, seeThrough: true });
+    for (const pz of [riverZ(16) - 9, riverZ(16) + 9]) {
+      k.at(BRIDGE.x, 0, pz).box(4.4, 3.4, 0.9, 0x8d8598, 0, -1.6);
+      wall(BRIDGE.x, pz, 4.4, 0.9, 3, -1.2, true);
+    }
+    finish(k);
+  }
+
+  // --- Creamer's Field ---------------------------------------------------------------------
+  const perches: Spot[] = [];
+  {
+    const k = new Kit();
+    const { x, z, h: y } = PLACES.creamers;
+    const bx = x - 6;
+    const bz = z - 14;
+    k.at(bx, y, bz);
+    k.box(18, 5, 10, 0xece6df, 0, 0).box(18.1, 0.35, 10.1, 0x3d6a5c, 0, 4.9).box(18.1, 0.5, 10.1, 0x6d6677, 0, 0);
+    // Gambrel roof: steep skirts with a shallow cap
+    for (const s of [-1, 1]) k.box(18.9, 0.35, 4.1, SNOW, 0, 6.35, s * 4.35, { rx: s * 1.0 });
+    k.gable(18.9, 1.9, 6.7, SNOW, 0, 7.75).box(18, 3.1, 7, 0xece6df, 0, 5);
+    for (const s of [-1, 1]) k.box(18.95, 0.2, 0.2, 0x3d6a5c, 0, 5.0, s * 5.45);
+    k.box(3.4, 3.7, 0.15, 0x3d6a5c, 0, 0, 5.05).box(3.0, 3.3, 0.2, 0xd8d2cc, 0, 0.1, 5.05).bar(-1.4, 0.2, 5.2, 1.4, 3.3, 5.2, 0.09, 0x3d6a5c).bar(1.4, 0.2, 5.2, -1.4, 3.3, 5.2, 0.09, 0x3d6a5c);
+    for (const wx of [-7, -4.4, 4.4, 7]) {
+      k.box(1.5, 1.4, 0.1, 0x3d6a5c, wx, 1.9, 5.05).box(1.2, 1.1, 0.16, WINDOW, wx, 2.05, 5.05, { finish: 'glow' });
+      halos.add(bx + wx, y + 2.6, bz + 5.4, 4);
+    }
+    for (const cx of [-5, 0, 5]) k.box(0.9, 1.1, 0.9, 0xece6df, cx, 9.2).cone(0.85, 0.7, 0x3d6a5c, cx, 10.3, 0, { ry: Math.PI / 4 }, 4);
+    wall(bx, bz, 18.4, 10.4, 9);
+    k.at(x + 9, y, z - 16).cyl(2.1, 2.1, 9, 0xd9d2cc, 0, 0, 0, undefined, 14).ball(2.1, 0x3d6a5c, 0, 9, 0, { sy: 0.6 }, 2).ball(1.95, SNOW, 0, 9.3, 0, { sy: 0.6 }, 2);
+    for (let i = 1; i < 6; i++) k.cyl(2.16, 2.16, 0.12, 0x8d8598, 0, i * 1.6, 0, undefined, 14);
+    col.addPost({ x: x + 9, z: z - 16, r: 2.1, minY: y, maxY: y + 10 });
+    sign('Creamer’s Dairy', 'Migratory waterfowl welcome', 6.4, 1.5, bx, y + 5.9, bz + 5.15, 0, '#f0eae2', '#2d5b4b');
+
+    const field = rng(33);
+    for (let i = 0; i < 9; i++) {
+      const hx = x - 24 + field() * 48;
+      const hz = z + 2 + field() * 24;
+      if (Math.hypot(hx - x, hz - (z + 16)) < 8) continue;
+      const hy = g(hx, hz);
+      k.at(hx, hy, hz, field() * 3).cyl(0.95, 0.95, 1.5, 0xc9a564, 0, 0.2, 0, { rz: Math.PI / 2 }, 12).box(1.45, 0.22, 1.2, SNOW, 0, 1.78);
+      col.addPost({ x: hx, z: hz, r: 1.05, minY: hy, maxY: hy + 1.9 });
+      perches.push({ x: hx, y: hy + 2.0, z: hz });
+    }
+    for (let i = 0; i < 26; i++) {
+      const fx = x - 32 + i * 2.5;
+      const fz = z + 31 - Math.abs(i - 13) * 0.6;
+      if (Math.abs(fx - x) < 5) continue;
+      const fy = g(fx, fz);
+      k.at(fx, fy, fz).box(0.22, 1.5, 0.22, LOG_DARK, 0, -0.1, 0, { snow: true });
+      if (i < 25 && Math.abs(fx + 2.5 - x) >= 5) {
+        const nz = z + 31 - Math.abs(i - 12) * 0.6;
+        k.at(0, 0, 0).bar(fx, fy + 1.1, fz, fx + 2.5, g(fx + 2.5, nz) + 1.1, nz, 0.07, LOG).bar(fx, fy + 0.6, fz, fx + 2.5, g(fx + 2.5, nz) + 0.6, nz, 0.07, LOG);
+      }
+      if (i % 5 === 1) perches.push({ x: fx, y: fy + 1.45, z: fz });
+    }
+    perches.push({ x: bx - 4, y: y + 9.0, z: bz + 2.6 }, { x: bx + 6, y: y + 9.0, z: bz + 2.6 });
+
+    // Plywood cranes stand in until the real ones fly back in April.
+    for (const [cx, cz, r] of [[x + 14, z + 4, 0.4], [x + 17, z + 7, -0.5], [x - 20, z + 12, 1.2]]) {
+      k.at(cx, g(cx, cz), cz, r);
+      k.bar(-0.1, 0, 0, -0.1, 1.2, 0, 0.035, 0x4a3f4a).bar(0.15, 0, 0, 0.15, 1.2, 0, 0.035, 0x4a3f4a).box(1.2, 0.6, 0.1, 0xa8a2ad, 0, 1.15).bar(0.5, 1.6, 0, 0.85, 2.5, 0, 0.06, 0xa8a2ad).box(0.34, 0.2, 0.1, 0xc4473a, 0.95, 2.45).bar(1.05, 2.53, 0, 1.6, 2.45, 0, 0.03, 0x3a3340);
+    }
+    fireBarrel(k, x + 7, z + 13);
+    finish(k);
+  }
+
+  // --- Ice Park ----------------------------------------------------------------------------
+  const chimes: Chime[] = [];
+  {
+    const k = new Kit();
+    const { x, z, h: y } = PLACES.icepark;
+    const ice = { finish: 'ice' } as const;
+    const blue = 0xbfeaf8;
+    // Gate of stacked river ice
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 5; i++) k.at(x + 24, y, z + 2).box(1.3, 1.0, 1.3, i % 2 ? 0xa5dcf2 : blue, 0, i * 1.0, s * 3.4, ice);
+      col.addPost({ x: x + 24, z: z + 2 + s * 3.4, r: 0.8, minY: y, maxY: y + 5 });
+      halos.add(x + 24, y + 1, z + 2 + s * 3.4, 6, 0x4fc4ff);
+    }
+    k.box(1.3, 1.1, 8.4, blue, 0, 5, 0, ice);
+    // Leaping grayling
+    k.at(x - 14, y, z - 14, 0.6).box(4, 0.8, 2.4, 0xa5dcf2, 0, 0, 0, ice);
+    for (let i = 0; i < 9; i++) {
+      const a = 0.35 + (i / 8) * 2.2;
+      k.ball(0.35 + Math.sin((i / 8) * Math.PI) * 0.65, blue, -Math.cos(a) * 2.6, 0.8 + Math.sin(a) * 3, 0, { ...ice, sz: 0.55 });
+    }
+    k.cone(1.0, 1.4, blue, 2.4, 1.7, 0, { ...ice, rz: 0.4, sz: 0.25 }, 4).cone(0.8, 1.5, 0xd8f4fb, 0, 4.4, 0, { ...ice, rz: -0.3, sz: 0.2 }, 4);
+    col.addPost({ x: x - 14, z: z - 14, r: 2, minY: y, maxY: y + 4 });
+    halos.add(x - 14, y + 1.4, z - 14, 9, 0xff7fb0);
+    // Sternwheeler, after the boats that still work the Chena each summer
+    k.at(x - 17, y, z + 8, -0.5).box(8, 1.2, 2.8, blue, 0, 0, 0, ice).box(6.4, 1.1, 2.4, 0xd8f4fb, -0.3, 1.2, 0, ice).box(4.4, 0.95, 2.0, blue, -0.4, 2.3, 0, ice).box(1.3, 0.9, 1.3, 0xd8f4fb, 0.8, 3.25, 0, ice).cyl(0.2, 0.2, 2.3, blue, 1.9, 2.3, 0.6, ice).cyl(0.2, 0.2, 2.3, blue, 1.9, 2.3, -0.6, ice).cyl(1.35, 1.35, 2.3, 0xa5dcf2, -4.7, 0.2, 0, { ...ice, rx: Math.PI / 2 }, 10);
+    col.addPost({ x: x - 17, z: z + 8, r: 3, minY: y, maxY: y + 4 });
+    halos.add(x - 17, y + 1.5, z + 8, 11, 0x66e0b8);
+    // Spire garden
+    const r = rng(12);
+    for (let i = 0; i < 11; i++) {
+      const a = -2.5 + i * 0.2;
+      const px = x + Math.cos(a) * 19;
+      const pz = z + Math.sin(a) * 19;
+      const h = 2 + r() * 3.4;
+      k.at(px, y, pz).cone(0.75, h, i % 2 ? blue : 0xc9b8f0, 0, 0, 0, { ...ice, ry: r() * 3 }, 5);
+      col.addPost({ x: px, z: pz, r: 0.6, minY: y, maxY: y + h });
+      if (i % 2) halos.add(px, y + 0.8, pz, 4, 0x8c8cff);
+    }
+    cabin(k, x + 6, z + 20, 'n', 6, 5, 0x7d5140, 0x47506e);
+    fireBarrel(k, x + 13, z + 11);
+    finish(k);
+    sign('Ice Park', 'Please do not lick the art', 3.6, 1.1, x + 23.2, y + 6.8, z + 2, Math.PI / 2, '#2c4a5e');
+
+    const tones = [0xff7a8a, 0xffd166, 0x5fe0b0, 0x78a8ff];
+    tones.forEach((color, i) => {
+      const cx = x - 6 + i * 4.6;
+      const cz = z - 10 + Math.abs(i - 1.5) * 1.3;
+      const cy = g(cx, cz);
+      const h = 4.3 - i * 0.6;
+      const mat = new THREE.MeshStandardMaterial({ color: 0xd8f2fb, roughness: 0.1, transparent: true, opacity: 0.82, emissive: color, emissiveIntensity: 0.3 });
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.62, h, 6).translate(0, h / 2, 0), mat);
+      body.position.set(cx, cy, cz);
+      group.add(body);
+      const halo = halos.add(cx, cy + h * 0.55, cz, 3.2, color);
+      col.addPost({ x: cx, z: cz, r: 0.62, minY: cy, maxY: cy + h });
+      let glow = 0;
+      chimes.push({
+        x: cx, y: cy + 1.4, z: cz, color,
+        ring: () => { glow = 1; },
+        update: (dt) => {
+          if (glow <= 0 && mat.emissiveIntensity === 0.3) return;
+          glow = Math.max(0, glow - dt * 1.7);
+          mat.emissiveIntensity = 0.3 + glow * 2.6;
+          halos.set(halo, 3.2 + glow * 7);
+          body.scale.set(1 + glow * 0.07, 1, 1 + glow * 0.07);
+        },
+      });
+    });
+  }
+
+  // --- Fox: gold dredge and pipeline -------------------------------------------------------
+  {
+    const k = new Kit();
+    const { h: y } = PLACES.dredge;
+    const dx = 98;
+    const dz = -181;
+    const tin = 0x9a93a3;
+    const rust = 0x9b5d49;
+    k.at(dx, y, dz);
+    k.box(30, 2.6, 11, 0x5d4a4a, 0, -0.4, 0, { snow: true }).box(23, 5.2, 9, tin, -1, 2.2).box(23.2, 0.3, 9.2, rust, -1, 4.6);
+    k.gable(23.8, 1.9, 9.9, SNOW, -1, 7.4).box(13, 3.2, 6.4, tin, -3, 8.2).gable(13.8, 1.7, 7.3, SNOW, -3, 11.4).box(4, 2.5, 4, rust, 1, 12).gable(4.6, 1.2, 4.8, SNOW, 1, 14.5);
+    for (let i = 0; i < 7; i++) {
+      k.box(1.5, 1.3, 0.14, WINDOW, -10.4 + i * 3.1, 3.0, 4.52, { finish: 'glow' }).box(0.08, 1.3, 0.2, 0x5d4a4a, -10.4 + i * 3.1, 3.0, 4.52);
+      if (i < 4) k.box(1.2, 1.0, 0.14, WINDOW, -7.4 + i * 2.8, 9.2, 3.22, { finish: 'glow' });
+      if (i % 2 === 0) halos.add(dx - 10.4 + i * 3.1, y + 3.7, dz + 4.9, 5);
+    }
+    // Bow gantry and the endless chain of buckets
+    k.bar(12, 2.4, 3.6, 16.5, 13, 0, 0.32, rust).bar(12, 2.4, -3.6, 16.5, 13, 0, 0.32, rust).bar(16.5, 13, 0, 3, 14, 0, 0.12, 0x4a3f4a);
+    k.bar(9, 6, 0, 26, 0.6, 0, 0.75, 0x5d4a4a).bar(16.5, 13, 0, 23, 1.6, 0, 0.09, 0x4a3f4a);
+    for (let i = 0; i < 13; i++) {
+      const t = i / 12;
+      k.box(0.95, 0.85, 1.35, i % 2 ? rust : 0x7d5a4c, 9.5 + t * 16.5, 6.6 - t * 5.4, 0, { rz: -0.32, snow: true });
+    }
+    // Stacker boom at the stern
+    k.bar(-14, 5, 0, -29, 10, 0, 0.6, tin).bar(-12, 12, 0, -29, 10.5, 0, 0.09, 0x4a3f4a);
+    wall(dx, dz, 30.5, 11.4, 12);
+    wall(dx + 20, dz, 10, 2, 4);
+    // Tailings: rounded cobble heaps the dredge left behind
+    const r = rng(5);
+    for (let i = 0; i < 7; i++) {
+      const tx = 50 + i * 5.2;
+      const tz = -186 + r() * 8;
+      const s = 2 + r() * 1.6;
+      k.at(tx, g(tx, tz), tz).cone(s, s * 0.85, 0x9089a0, 0, -0.2, 0, { ry: r() * 3 }, 8).cone(s * 0.72, s * 0.62, SNOW, 0, s * 0.3, 0, { ry: r() * 3 }, 8);
+      col.addPost({ x: tx, z: tz, r: s * 0.75, minY: 0, maxY: g(tx, tz) + s * 0.6 });
+    }
+
+    // Trans-Alaska Pipeline. It zigzags so the steel can shrink in the cold without snapping.
+    const mid = PIPE_TOP - 0.75;
+    const steel = 0xc8ccd6;
+    const pipe = (ax: number, az: number, bx: number, bz: number) => {
+      k.at(0, 0, 0);
+      const len = Math.hypot(bx - ax, bz - az);
+      const along = Math.abs(bx - ax) > Math.abs(bz - az);
+      k.cyl(0.75, 0.75, len, steel, (ax + bx) / 2, mid - len / 2, (az + bz) / 2, along ? { rz: Math.PI / 2 } : { rx: Math.PI / 2 }, 12);
+      k.box(along ? len : 0.55, 0.07, along ? 0.55 : len, SNOW, (ax + bx) / 2, PIPE_TOP - 0.05, (az + bz) / 2);
+      for (let d = 1; d < len; d += 3) k.cyl(0.79, 0.79, 0.12, 0x9aa0b0, ax + ((bx - ax) * d) / len, mid - 0.06, az + ((bz - az) * d) / len, along ? { rz: Math.PI / 2 } : { rx: Math.PI / 2 }, 12);
+      col.addBox({ minX: Math.min(ax, bx) - (along ? 0 : 0.7), maxX: Math.max(ax, bx) + (along ? 0 : 0.7), minZ: Math.min(az, bz) - 0.7, maxZ: Math.max(az, bz) + 0.7, minY: mid - 0.7, maxY: PIPE_TOP, seeThrough: true });
+    };
+    PIPE_RUNS.forEach(([x0, x1, z], i) => {
+      pipe(x0, z, x1, z);
+      const next = PIPE_RUNS[i + 1];
+      if (next && next[0] === x1) pipe(x1, z, x1, next[2]);
+      const legs = Math.max(2, Math.round((x1 - x0) / 7));
+      for (let j = 0; j < legs; j++) {
+        const px = x0 + 1.6 + ((x1 - x0 - 3.2) * j) / (legs - 1);
+        k.at(px, 0, z).box(0.3, 0.3, 3.2, 0x8d93a5, 0, mid - 1.1);
+        for (const s of [-1.45, 1.45]) {
+          k.cyl(0.17, 0.17, PIPE_TOP + 0.3 - y, 0x8d93a5, 0, y, s);
+          for (let f = 0; f < 4; f++) k.box(0.5, 0.05, 0.5, 0xb9bfcd, 0, PIPE_TOP + 0.3 + f * 0.17, s); // Heat pipes keep the permafrost frozen
+          col.addPost({ x: px, z: z + s, r: 0.17, minY: y, maxY: PIPE_TOP + 0.3 });
+        }
+      }
+    });
+    // Broken ends where a maintenance section is out
+    for (const [ex, ez] of [[90, -156], [94, -156], [118, -150], [124, -150]]) k.at(ex, mid, ez).box(0.14, 1.9, 1.9, 0xe88534, 0, -0.95);
+    // Service stairs
+    for (let i = 0; i < 8; i++) {
+      const sx = 43.6 + i * 1.05;
+      const top = y + (i + 1) * 0.435;
+      k.at(sx, 0, -150).box(1.1, 0.12, 2, 0xb0763f, 0, top - 0.12, 0, { snow: true }).box(0.1, top - y, 0.1, LOG_DARK, 0, y - 0.1, 0.9).box(0.1, top - y, 0.1, LOG_DARK, 0, y - 0.1, -0.9);
+      col.addBox({ minX: sx - 0.55, maxX: sx + 0.55, minZ: -151, maxZ: -149, minY: y - 1, maxY: top, seeThrough: true });
+    }
+    cabin(k, 78, -133, 'e', 6, 5, 0x8a5a3c, 0x5a3b46);
+    fireBarrel(k, 92, -138);
+    finish(k);
+    sign('Gold Dredge', 'Fox, Alaska', 4.6, 1.5, dx - 3, y + 6.6, dz + 4.75, 0, '#7b4636');
+  }
+
+  // --- North Pole --------------------------------------------------------------------------
+  const gates: Landmarks['gates'] = [];
+  {
+    const k = new Kit();
+    const { x, z, h: y } = PLACES.northpole;
+    // Forty-two feet of fiberglass greets drivers in the real town. Here it's one of us.
+    k.at(x + 6, y, z + 14, Math.PI + 0.45);
+    k.cyl(3.4, 3.8, 0.8, 0x8d8598, 0, 0, 0, { snow: true }, 10);
+    for (const s of [-1, 1]) k.box(1.5, 1.0, 2.3, 0x2f2833, s * 1.1, 0.8, 0.5, { snow: true });
+    k.cone(3.1, 6.4, 0xc93a34, 0, 1.4, 0, undefined, 14).cyl(3.05, 3.15, 0.75, 0xf7f3f0, 0, 1.5, 0, undefined, 14).cyl(1.95, 2.1, 0.5, 0x2f2833, 0, 3.6, 0, undefined, 14).box(0.9, 0.7, 0.3, 0xe8c16a, 0, 3.5, 1.95);
+    k.ball(1.65, 0xf2c9a8, 0, 7.4, 0, undefined, 2).ball(0.42, 0xe58f78, 0, 7.3, 1.65).ball(0.18, 0x221a1c, -0.6, 7.8, 1.45).ball(0.18, 0x221a1c, 0.6, 7.8, 1.45);
+    k.cone(1.4, 3.4, 0xf7f3f0, 0, 3.9, 1.2, { rx: Math.PI - 0.1 }, 10).cyl(1.75, 1.9, 0.7, 0xf7f3f0, 0, 8.2, -0.1, undefined, 14).cone(1.7, 3.8, 0xc93a34, 0, 8.8, -0.1, undefined, 12).ball(0.5, 0xf7f3f0, 0, 12.7, -0.1);
+    k.bar(-1.9, 5.4, 0, -3.6, 7.9, 1, 0.55, 0xc93a34).ball(0.7, 0x3d6a5c, -3.7, 8.2, 1).bar(1.9, 5.4, 0, 2.9, 3.6, 1.2, 0.55, 0xc93a34).ball(0.7, 0x3d6a5c, 2.9, 3.4, 1.3);
+    col.addPost({ x: x + 6, z: z + 14, r: 3.8, minY: y, maxY: y + 12 });
+    halos.add(x + 6, y + 13, z + 14, 9, 0xff8a6a);
+
+    cabin(k, x - 18, z + 3, 'e', 8, 6, 0xb8473d, 0x3d6a5c);
+    cabin(k, x + 20, z - 4, 'w', 6, 5, 0x4a7a6b, 0x7e3a3a);
+    cabin(k, x + 23, z + 9, 'w', 6, 5, 0xc79a4b, 0x47506e);
+    sign('North Pole Post Office', 'All letters answered', 3.8, 1.05, x - 14.7, y + 3.05, z + 3, Math.PI / 2, '#7e2f2c');
+    for (const [px, pz] of [[-11, -14], [-3, -20], [10, -17], [-10, 12], [14, 3], [-4, 21]]) lampPost(k, x + px, z + pz, true);
+    bulbs(k, x - 11, y + 4.4, z - 14, x - 3, y + 4.4, z - 20);
+    bulbs(k, x - 3, y + 4.4, z - 20, x + 10, y + 4.4, z - 17);
+    // Sacks of letters waiting on the porch
+    for (const [sx, sz, s] of [[-12.5, -2, 0.7], [-12.8, -3.3, 0.55], [-11.6, -2.8, 0.5]]) k.at(x + sx, y, z + sz).ball(s, 0xb79a6e, 0, s * 0.8, 0).cone(s * 0.4, s * 0.7, 0xb79a6e, 0, s * 1.4);
+    fireBarrel(k, x + 2, z - 4);
+    finish(k);
+
+    for (const [gx, gz] of MAIL_GATES) {
+      const i = gates.length;
+      const [px, pz] = i ? MAIL_GATES[i - 1] : [x, z - 8];
+      const cane = new Kit();
+      for (const s of [-1, 1]) {
+        for (let j = 0; j < 8; j++) cane.cyl(0.2, 0.2, 0.5, j % 2 ? 0xf7f3f0 : 0xd5382f, s * 3.6, j * 0.5 - 0.4);
+        for (let j = 1; j < 5; j++) cane.ball(0.22, j % 2 ? 0xd5382f : 0xf7f3f0, s * (3.6 - j * 0.42), 3.6 + Math.sin((j / 5) * Math.PI) * 0.8, 0);
+      }
+      cane.ball(0.24, 0xffd98a, -1.7, 3.7, 0, { finish: 'glow' }).ball(0.24, 0xffd98a, 1.7, 3.7, 0, { finish: 'glow' });
+      const mesh = cane.build();
+      mesh.position.set(gx, g(gx, gz), gz);
+      mesh.rotation.y = Math.atan2(gx - px, gz - pz);
+      mesh.visible = false;
+      group.add(mesh);
+      gates.push({ x: gx, z: gz, mesh });
+    }
+  }
+
+  // --- Chena Hot Springs -------------------------------------------------------------------
+  const spring = PLACES.hotsprings;
+  const pool = { x: spring.x + 3, z: spring.z - 3, r: 8.5, y: spring.h + 0.38 };
+  {
+    const k = new Kit();
+    const r = rng(99);
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * Math.PI * 2;
+      if (Math.abs(a - 2.5) < 0.42) continue; // The way in, on the lodge side
+      const bx = pool.x + Math.cos(a) * (pool.r + 0.9);
+      const bz = pool.z + Math.sin(a) * (pool.r + 0.9);
+      const s = 0.85 + r() * 0.75;
+      k.at(bx, spring.h, bz, r() * 3).ball(s, 0x7f7689, 0, s * 0.35, 0, { snow: true });
+      col.addPost({ x: bx, z: bz, r: s * 0.85, minY: spring.h - 1, maxY: spring.h + s });
+    }
+    cabin(k, spring.x - 13, spring.z + 12, 'e', 9, 6, 0x8a5a3c, 0x3f5f62);
+    lampPost(k, spring.x - 6, spring.z + 7);
+    lampPost(k, spring.x + 10, spring.z + 9);
+    finish(k);
+    sign('Chena Hot Springs', 'Hair freezes for free', 4, 1.1, spring.x - 9.7, spring.h + 3.1, spring.z + 12, Math.PI / 2, '#2c5a60');
+    const water = new THREE.Mesh(new THREE.CircleGeometry(pool.r + 0.5, 36).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3ba3a6, roughness: 0.08, emissive: 0x1f8c92, emissiveIntensity: 0.55, transparent: true, opacity: 0.86 }));
+    water.position.set(pool.x, pool.y, pool.z);
+    group.add(water);
+    for (let i = 0; i < 5; i++) plumes.push({ x: pool.x + Math.cos(i * 1.26) * 4.5, y: pool.y + 0.4, z: pool.z + Math.sin(i * 1.26) * 4.5, wide: 4 });
+    halos.add(pool.x, pool.y + 0.8, pool.z, 15, 0x4fd0c8);
+    fires.push({ x: pool.x, y: pool.y, z: pool.z });
+  }
+
+  // --- Murphy Dome -------------------------------------------------------------------------
+  {
+    const k = new Kit();
+    const { x, z, h: y } = PLACES.dome;
+    // The Cold War radar station on the summit, known to all as the golf ball
+    k.at(x - 7, y, z - 8).cyl(3.4, 3.8, 3, 0x9a93a3, 0, 0, 0, undefined, 10).ball(4.2, 0xf0edf4, 0, 5.6, 0, undefined, 2).box(1.2, 2, 0.2, 0x5d4a4a, 0, 0, 3.65).box(0.6, 0.5, 0.2, WINDOW, 1.6, 1.6, 3.3, { ry: 0.45, finish: 'glow' });
+    col.addPost({ x: x - 7, z: z - 8, r: 3.9, minY: y, maxY: y + 9 });
+    k.at(x + 6, y, z - 6).box(2.6, 0.14, 0.7, LOG, 0, 0.55, 0, { snow: true }).box(0.2, 0.55, 0.5, LOG_DARK, -1, 0).box(0.2, 0.55, 0.5, LOG_DARK, 1, 0);
+    fireBarrel(k, x + 6, z + 2);
+    finish(k);
+    sign('Murphy Dome', 'Warmer than town · Look up', 3.4, 1.1, x + 9, y + 1.7, z + 7, 0.9, '#47506e');
+    group.add(new Kit().at(x + 9, y, z + 7, 0.9).box(0.16, 1.4, 0.16, LOG_DARK, -1.3, 0, -0.1).box(0.16, 1.4, 0.16, LOG_DARK, 1.3, 0, -0.1).box(3.6, 1.25, 0.1, LOG_DARK, 0, 1.07, -0.08).build());
+  }
+
+  // --- small things along the trails ---------------------------------------------------------
+  {
+    const k = new Kit();
+    for (const [hx, hz, f, c] of HOMES) cabin(k, hx, hz, f, 5.4, 4.6, c, 0x5a3b46);
+    // Tripod on the river ice. In spring the whole state bets on the minute one like it falls in.
+    const tx = -34;
+    const tz = riverZ(tx);
+    k.at(tx, g(tx, tz), tz);
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 8; j++) {
+      const a = (i / 3) * Math.PI * 2;
+      const f = (t: number) => [Math.cos(a) * 2.2 * (1 - t), t * 5.6, Math.sin(a) * 2.2 * (1 - t)] as const;
+      k.bar(...f(j / 8), ...f((j + 1) / 8), 0.12, j % 2 ? 0xf0edf4 : 0x2f2833);
+    }
+    k.cone(0.4, 0.5, 0xd5382f, 0, 5.6);
+    finish(k);
+  }
+
+  return {
+    group,
+    lanterns: {
+      creamers: heartLantern(-20, -84),
+      icepark: heartLantern(-112, 56),
+      dredge: heartLantern(102, -140),
+      northpole: heartLantern(158, 141),
+    },
+    beacon: heartLantern(PLACES.dome.x + 1, PLACES.dome.z - 1, 1.5),
+    perches, chimes, gates, fires, plumes, pool,
+  };
+}
+
+/** Sparkling collectibles: a gold nugget, or a thermos of cocoa. */
+export function makePickup(kind: 'nugget' | 'cocoa'): THREE.Group {
+  const k = new Kit();
+  if (kind === 'nugget') k.ball(0.3, 0xffc53d, 0, 0, 0, { sy: 0.75, finish: 'glow' }, 0).ball(0.17, 0xffdf85, 0.2, 0.12, 0.05, { finish: 'glow' }, 0);
+  else k.cyl(0.2, 0.2, 0.62, 0xc9473c, 0, -0.35, 0, undefined, 10).cyl(0.205, 0.205, 0.1, 0xf7f3f0, 0, -0.12, 0, undefined, 10).cyl(0.15, 0.17, 0.2, 0xd8dbe4, 0, 0.27, 0, undefined, 10);
+  return k.build();
+}

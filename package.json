@@ -1,0 +1,22 @@
+{
+  "name": "golden-heart",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Golden Heart — a cozy gnome-and-sled-dog adventure set in Fairbanks, Alaska on the winter solstice",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "tsc --noEmit && vite build",
+    "build:single": "vite build --mode single",
+    "preview": "vite preview --port 4174"
+  },
+  "dependencies": { "three": "^0.172.0" },
+  "devDependencies": {
+    "@types/three": "^0.172.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0",
+    "vitest": "^3.0.5"
+  }
+}

@@ -1,0 +1,151 @@
+import type { GnomeLook, DogLook } from '../art/creatures';
+import type { LanternId, PlaceId } from '../types';
+import { LANTERNS, type Save } from '../core/save';
+import { COCOA, NUGGETS, PLACES } from '../world/geography';
+
+export type PersonId = 'birdie' | 'hollis' | 'margo' | 'gus' | 'pippa' | 'sol' | 'wren';
+export type StoryAction = 'give-lantern' | 'start-creamers' | 'start-icepark' | 'start-dredge' | 'start-northpole' | 'run-mail';
+
+export interface Person { id: PersonId; name: string; role: string; x: number; z: number; yaw: number; voice: number; look: GnomeLook }
+
+export const PEOPLE: readonly Person[] = [
+  { id: 'birdie', name: 'Birdie', role: 'Keeper of the town clock', x: 5, z: 50, yaw: 0.5, voice: 300, look: { parka: 0x7a3f63, hat: 0xe0a13c, beard: 0xf2eee9 } },
+  { id: 'hollis', name: 'Hollis', role: 'Bird counter, retired dairy hand', x: -25, z: -88, yaw: 0.3, voice: 210, look: { parka: 0x3d6a5c, hat: 0xb8473d, beard: 0xa9785a } },
+  { id: 'margo', name: 'Margo', role: 'Ice carver', x: -121, z: 60, yaw: 2.4, voice: 440, look: { parka: 0x3a6f9c, hat: 0xf0edf4 } },
+  { id: 'gus', name: 'Gus', role: 'Night watch at the dredge', x: 88, z: -144, yaw: 0.7, voice: 170, look: { parka: 0x9b5d3a, hat: 0x47506e, beard: 0x5c4a45 } },
+  { id: 'pippa', name: 'Pippa', role: 'Postmaster, North Pole', x: 143, z: 146, yaw: 2.6, voice: 520, look: { parka: 0xc93a34, hat: 0x3d6a5c } },
+  { id: 'sol', name: 'Sol', role: 'Hot springs attendant', x: 213, z: -61, yaw: 1.6, voice: 360, look: { parka: 0xd98a4a, hat: 0x2f8a8c, beard: 0xf4f6fb } },
+  { id: 'wren', name: 'Wren', role: 'Aurora watcher', x: -174, z: -147, yaw: 1.2, voice: 470, look: { parka: 0x3a3f7a, hat: 0x5fc7a0 } },
+];
+
+export interface DogInfo { name: string; line: string; from: LanternId | null; look: DogLook }
+
+/** The team, in hitching order. Every one is named for a real Alaska town. */
+export const DOGS: readonly DogInfo[] = [
+  { name: 'Tok', line: 'Lead dog. Knows every trail and most of the shortcuts.', from: null, look: { coat: 0x5b5868, mask: 0xf1edf0, harness: 0xd5382f } },
+  { name: 'Ester', line: 'Runs like someone just opened a bag of kibble.', from: 'creamers', look: { coat: 0xa86c42, mask: 0xf5e8d8, harness: 0x3f9c86 } },
+  { name: 'Chicken', line: 'Named for the town. The town was named because nobody could spell ptarmigan.', from: 'icepark', look: { coat: 0xe9e3e0, mask: 0xffffff, harness: 0xe8a13c } },
+  { name: 'Coldfoot', line: 'Has never once had cold feet.', from: 'dredge', look: { coat: 0x2f2b38, mask: 0xd9c8b8, harness: 0x4f86d9 } },
+  { name: 'Nenana', line: 'Delivers. Mail, sleds, opinions.', from: 'northpole', look: { coat: 0x7d6f78, mask: 0xf7efe6, harness: 0xb45fb0 } },
+];
+
+export const teamFor = (s: Save): DogInfo[] => (s.hasLantern ? DOGS.filter((d) => !d.from || s.lit.includes(d.from)) : []);
+
+export interface Talk { lines: string[]; choice?: { label: string; action: StoryAction } }
+
+export function talkTo(id: PersonId, s: Save): Talk {
+  const lit = s.lit.length;
+  const left = LANTERNS.length - lit;
+  switch (id) {
+    case 'birdie':
+      if (s.finale) return { lines: ['Would you look at that sky. I forgot to wind the clock, and for once nobody minded.', 'From here on we gain a few minutes of light every day. By June you’ll be begging it to get dark.'] };
+      if (!s.hasLantern)
+        return {
+          lines: [
+            'There you are! Forty below, solstice night coming on, and the ice fog has sat down on Fairbanks like a cat on a newspaper.',
+            'It snuffed all four Heart Lanterns, and the sled dogs bolted when the lights went. Only old Tok came home.',
+            'Take my lantern and take the sled. Light a Heart Lantern and the fog lifts a little. Light all four and we might see the sky tonight.',
+            'Press Shift to step on the runners, and whistle with Shift if you leave the team behind. Creamer’s Field is closest: over the footbridge, then north.',
+          ],
+          choice: { label: 'Take the lantern', action: 'give-lantern' },
+        };
+      if (left === 0) return { lines: ['All four! Now get yourself up Murphy Dome, northwest of here. The best seat in the Interior is up above the fog.'] };
+      return {
+        lines: [
+          `${lit === 0 ? 'Four lanterns to go' : left === 1 ? 'One lantern left' : `${left} lanterns left`}, and the fog ${lit === 0 ? 'is thick as chowder' : 'is thinning already'}. Press M for the trail map.`,
+          'Get chilly and you’ll slow down. Stand by a fire barrel, or find the cocoa I keep losing around the valley. It’s warmer uphill, too. Cold air sinks.',
+        ],
+      };
+    case 'hollis':
+      if (s.lit.includes('creamers')) return { lines: ['Bells back on the harness, light in the lantern. The ravens are sulking on the barn. They’ll steal my mittens by Tuesday.'] };
+      if (s.ready.includes('creamers')) return { lines: ['All three bells! Go on, light the lantern. Ester’s been pacing around it all day.'] };
+      return {
+        lines: [
+          'Cranes and geese left in September. Ravens, though. Ravens stay, and ravens get bored.',
+          'Three of them swiped the bells off my harness. Walk up and they just hop to the next perch, laughing.',
+          s.started.includes('creamers') ? `That’s ${s.bells.length} of 3 back. Face one and toss a snowball with F. From a distance, mind.` : 'So keep your distance and toss a snowball: face a raven and press F. They think it’s a wonderful game.',
+        ],
+        choice: s.started.includes('creamers') ? undefined : { label: 'Get the bells back', action: 'start-creamers' },
+      };
+    case 'margo':
+      if (s.lit.includes('icepark')) return { lines: ['Hear that? The whole park is humming. Chicken sang along, badly. It was perfect.'] };
+      if (s.ready.includes('icepark')) return { lines: ['That was it, note for note. The lantern’s awake now, so go and light it!'] };
+      return {
+        lines: [
+          'Best ice in the world comes out of a pond right here in Fairbanks. Clear enough to read your mail through.',
+          'I carved four chimes from it. They’ll play a tune, and you play it back. Tap them with E, or show off and hit them with snowballs.',
+        ],
+        choice: { label: s.started.includes('icepark') ? 'Play it again' : 'Listen to the chimes', action: 'start-icepark' },
+      };
+    case 'gus':
+      if (s.lit.includes('dredge')) return { lines: ['Eight hundred miles of pipe, and you danced along the top of it. Don’t tell anyone in a hard hat.'] };
+      if (s.ready.includes('dredge')) return { lines: ['All six nuggets! That’s the lantern’s old wick weight, that is. Go and light it.'] };
+      return {
+        lines: [
+          'This dredge chewed up the creek for thirty-odd years and still missed a bit. Six nuggets, and a raven dropped the lot on top of the pipeline.',
+          'Stairs are at the west end. Two sections are out for repair, so take a run at the gaps. Hold Space in the air and your scarf will carry you.',
+          s.started.includes('dredge') ? `You’ve got ${s.nuggets.length} of ${NUGGETS.length}.` : 'Fall off and you’ll land in a snowbank. I’ve tested it plenty.',
+        ],
+        choice: s.started.includes('dredge') ? undefined : { label: 'Climb the pipeline', action: 'start-dredge' },
+      };
+    case 'pippa':
+      if (s.ready.includes('northpole'))
+        return {
+          lines: [s.lit.includes('northpole') ? `Every letter, on time! Your best run is ${s.mailBest?.toFixed(1)} seconds. More dogs, more speed, just saying.` : 'Every letter delivered! The lantern’s yours to light.'],
+          choice: { label: 'Run the mail again', action: 'run-mail' },
+        };
+      return {
+        lines: [
+          'Welcome to North Pole! Population two thousand, and about half a million letters every December.',
+          'The mail truck’s frozen solid. Would you run the route by dog sled? Follow the candy-cane gates out the hot springs trail and home along the river.',
+          'Clock starts at the first gate. Get through all of them in 90 seconds, before the ink freezes. Space makes the team sprint.',
+        ],
+        choice: { label: 'Run the mail', action: 'run-mail' },
+      };
+    case 'sol':
+      return s.soaked
+        ? { lines: ['Look at that hair! We hold a contest for it, you know. You’d place.', 'Come back any time. The water’s been 106 degrees since before anybody was counting.'] }
+        : { lines: ['Go on, wade in. Hundred and six in the water, forty below on top. Your hair will freeze straight up.', 'Warms you right to the bones. I’ve seen people come out hardier for good.'] };
+    case 'wren':
+      if (s.finale) return { lines: ['Green is oxygen, a hundred kilometres up. Purple is nitrogen. The rest is just showing off.', 'Stay as long as you like. It’s the longest night of the year.'] };
+      if (left === 0) return { lines: ['You did it. Look down there, four lights and not a scrap of fog.', 'One more. Light the beacon, and let’s see if she’ll dance.'] };
+      return { lines: ['You feel that? It’s warmer up here than downtown. The cold pools in the valley, and the fog with it.', `The aurora’s up there right now, I’d bet my hat. But with ${left} lantern${left === 1 ? '' : 's'} dark, we’d never see it from town.`] };
+  }
+}
+
+export interface Objective { text: string; place: PlaceId; x: number; z: number }
+
+const TASK: Record<LanternId, (s: Save) => string> = {
+  creamers: (s) => `Get the bells back from the ravens, ${s.bells.length} of 3`,
+  icepark: () => 'Play the ice chimes for Margo',
+  dredge: (s) => `Collect nuggets along the pipeline, ${s.nuggets.length} of ${NUGGETS.length}`,
+  northpole: () => 'Run the mail for Pippa',
+};
+export const LANTERN_SPOT: Record<LanternId, readonly [number, number]> = {
+  creamers: [-20, -84], icepark: [-112, 56], dredge: [102, -140], northpole: [158, 141],
+};
+const KEEPER: Record<LanternId, PersonId> = { creamers: 'hollis', icepark: 'margo', dredge: 'gus', northpole: 'pippa' };
+
+/** What to do next, worked out from the save alone. The player is free to ignore the order. */
+export function objectiveFor(s: Save, x = s.x, z = s.z): Objective {
+  const person = (id: PersonId) => PEOPLE.find((p) => p.id === id)!;
+  if (!s.hasLantern) return { text: 'Talk to Birdie by the clock tower', place: 'plaza', x: person('birdie').x, z: person('birdie').z };
+  const lightable = s.ready.find((l) => !s.lit.includes(l));
+  if (lightable) return { text: 'Light the Heart Lantern', place: lightable, x: LANTERN_SPOT[lightable][0], z: LANTERN_SPOT[lightable][1] };
+  const open = LANTERNS.filter((l) => !s.lit.includes(l));
+  if (!open.length) {
+    if (s.finale) return { text: `Explore the valley. Cocoa found: ${s.cocoa.length} of ${COCOA.length}`, place: 'plaza', x: PLACES.plaza.x, z: PLACES.plaza.z };
+    return { text: 'Climb Murphy Dome and light the beacon', place: 'dome', x: PLACES.dome.x + 1, z: PLACES.dome.z - 1 };
+  }
+  // Prefer a quest already under way nearby, then the suggested order.
+  const here = open.find((l) => Math.hypot(PLACES[l].x - x, PLACES[l].z - z) < PLACES[l].r + 25);
+  const next = here ?? open.find((l) => s.started.includes(l)) ?? open[0];
+  if (s.started.includes(next)) {
+    // Chimes and mail are (re)started by their keeper; the other two are out in the world.
+    const k = person(KEEPER[next]);
+    const [tx, tz] = next === 'dredge' ? [44, -150] : next === 'creamers' ? [PLACES.creamers.x, PLACES.creamers.z] : [k.x, k.z];
+    return { text: TASK[next](s), place: next, x: tx, z: tz };
+  }
+  const k = person(KEEPER[next]);
+  return { text: `Find ${k.name} at ${PLACES[next].name.replace('Gold Dredge & Pipeline', 'the gold dredge')}`, place: next, x: k.x, z: k.z };
+}
