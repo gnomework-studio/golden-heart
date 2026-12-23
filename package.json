@@ -2,6 +2,7 @@
   "name": "golden-heart",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Golden Heart — a cozy gnome-and-sled-dog adventure set in Fairbanks, Alaska on the winter solstice",
   "scripts": {

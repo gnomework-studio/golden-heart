@@ -2,6 +2,8 @@
 
 A cozy 3D game set in Fairbanks, Alaska on the winter solstice. Ice fog has settled over the valley. Borrow a sled and a lead dog, relight four Heart Lanterns, and bring back the aurora. Each lantern lifts the fog a little, adds a dog to your team and adds a layer to the music.
 
+**Play it: https://gnomework-studio.github.io/golden-heart/**
+
 Inspired by [Zwergenwald](https://github.com/gnomework-studio/zwergenwald). All code and art here are new; everything is drawn and played from code, with no asset files.
 
 ## Run it
@@ -38,3 +40,11 @@ npm run build:single  # one self-contained page in dist-single/
 | Music and sound | `src/audio/audio.ts` |
 
 The map, forest clearings and tests all read from `geography.ts`, so moving a place there moves it everywhere.
+
+## Deploying
+
+Every push to `main` runs the tests, builds the game and deploys it to GitHub Pages (`.github/workflows/pages.yml`).
+
+## License
+
+[MIT](LICENSE)
