@@ -171,6 +171,8 @@ export function plantForest(): Tree[] {
     if (PADS.some((p) => Math.hypot(x - p.x, z - p.z) < p.r + 2)) continue;
     if (HOMES.some(([hx, hz]) => Math.hypot(x - hx, z - hz) < 8)) continue;
     if (MAIL_GATES.some(([gx, gz]) => Math.hypot(x - gx, z - gz) < 8)) continue;
+    if (TRIAL_SPOTS.some((t) => [t.post, ...t.gates].some(([gx, gz]) => Math.hypot(x - gx, z - gz) < 6))) continue;
+    if (Object.values(HAUNTS).some((a) => Math.hypot(x - a.x, z - a.z) < 8)) continue;
     const y = heightAt(x, z);
     if (y > 27 && Math.hypot(x - PLACES.dome.x, z - PLACES.dome.z) < 90) continue; // Treeline
     const grove = Math.sin(x * 0.03 + 2) + Math.cos(z * 0.034) + (y - 4) * 0.08;
@@ -215,3 +217,35 @@ export const COCOA: ReadonlyArray<{ id: string; x: number; z: number; y?: number
   { id: 'river', x: -62, z: riverZ(-62) },
   { id: 'dome', x: -192, z: -152 },
 ];
+
+export type TrialId = 'river' | 'dome' | 'pipe';
+export interface TrialSpot {
+  id: TrialId;
+  /** Where the timing post stands. */
+  post: readonly [number, number];
+  /** Which way its sign faces: toward whoever is walking up. */
+  face: number;
+  gates: ReadonlyArray<readonly [number, number]>;
+  /** Gates up on the pipe rather than on the ground. */
+  y?: number;
+}
+export const TRIAL_SPOTS: readonly TrialSpot[] = [
+  {
+    // A slalom west along the river ice, from the footbridge to the edge of the valley.
+    id: 'river', post: [4, -12], face: 2.36,
+    gates: [-8, -50, -74, -98, -122, -146, -170, -194, -218, -240].map((x, i, all) => [x, riverZ(x) + (i === 0 || i === all.length - 1 ? 0 : i % 2 ? 5 : -5)] as const),
+  },
+  { id: 'dome', post: [-168, -139], face: -2.3, gates: [[-172, -131], [-162, -109], [-152, -87], [-142, -64], [-139, -37], [-136, -10], [-131, 16], [-112, 36], [-92, 54], [-70, 64], [-50, 60], [-28, 54]] },
+  { id: 'pipe', post: [40, -146], face: 0.7, y: PIPE_TOP, gates: [[54, -150], [70, -150], [75, -156], [89, -156], [95, -156], [105, -156], [111, -150], [117.5, -150], [124.5, -150], [140, -150]] },
+];
+
+export type AnimalId = 'hare' | 'fox' | 'owl' | 'ptarmigan' | 'caribou' | 'lynx';
+/** Quiet corners between the landmarks where the animals keep to themselves. */
+export const HAUNTS: Record<AnimalId, { x: number; z: number; roam: number }> = {
+  hare: { x: 56, z: -44, roam: 7 },
+  fox: { x: -38, z: 100, roam: 10 },
+  owl: { x: -108, z: -54, roam: 0 },
+  ptarmigan: { x: -112, z: -156, roam: 5 },
+  caribou: { x: 156, z: 62, roam: 10 },
+  lynx: { x: 192, z: -28, roam: 9 },
+};

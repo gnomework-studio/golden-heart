@@ -97,6 +97,16 @@ kbd { display: inline-grid; place-items: center; min-width: 28px; height: 28px; 
 .map canvas { width: 100%; aspect-ratio: 1; max-height: calc(100vh - 80px); object-fit: contain; border-radius: 14px; display: block; background: #e8dccb; }
 .map h2 { font-size: 32px; margin: 4px 0 8px; }
 .map h3 { font: 700 16px var(--body); margin: 18px 0 4px; }
+.map .row { position: sticky; bottom: -16px; margin-top: 12px; padding: 10px 0 calc(10px + 16px); background: var(--snow); }
+.runs, .notes { list-style: none; margin: 0; padding: 0; }
+.map .runs, .map .notes { columns: 1; }
+.map .runs li, .map .notes li { padding: 5px 0; line-height: 1.35; }
+.map .runs b, .map .notes b { min-width: 0; margin-right: 8px; }
+.map .runs span, .map .notes span { display: block; }
+.map .notes li:not(.got) b { opacity: .7; }
+.runs i { font-style: normal; font-weight: 700; padding: 1px 10px; border-radius: 99px; background: #e3b48c; }
+.runs .silver i { background: #cfd3de; }
+.runs .gold i { background: var(--heart); }
 .map .team p { font-size: 15px; padding: 5px 0; }
 .map .team b { font-family: var(--display); font-weight: 400; font-size: 18px; margin-right: 6px; }
 

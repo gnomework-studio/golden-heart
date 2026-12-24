@@ -1,5 +1,6 @@
 import type { GnomeLook, DogLook } from '../art/creatures';
 import type { LanternId, PlaceId } from '../types';
+import { NOTES } from './extras';
 import { LANTERNS, type Save } from '../core/save';
 import { COCOA, NUGGETS, PLACES } from '../world/geography';
 
@@ -57,7 +58,7 @@ export function talkTo(id: PersonId, s: Save): Talk {
         ],
       };
     case 'hollis':
-      if (s.lit.includes('creamers')) return { lines: ['Bells back on the harness, light in the lantern. The ravens are sulking on the barn. They’ll steal my mittens by Tuesday.'] };
+      if (s.lit.includes('creamers')) return { lines: ['Bells back on the harness, light in the lantern. The ravens are sulking on the barn. They’ll steal my mittens by Tuesday.', s.notes.length ? `${s.notes.length} of ${NOTES.length} animals in the notebook so far. ${NOTES.find((n) => !s.notes.includes(n.id))?.hint ?? 'That’s every one of them. I’m jealous.'}` : 'Counting birds is slow work, so take a notebook. Hare, fox, lynx and more live out between the trails. Go on foot, creep up, and sketch what you find.', 'And if you like speed, there’s a timing post on top of Murphy Dome now. The drop into town is a wild ride.'] };
       if (s.ready.includes('creamers')) return { lines: ['All three bells! Go on, light the lantern. Ester’s been pacing around it all day.'] };
       return {
         lines: [
@@ -68,7 +69,7 @@ export function talkTo(id: PersonId, s: Save): Talk {
         choice: s.started.includes('creamers') ? undefined : { label: 'Get the bells back', action: 'start-creamers' },
       };
     case 'margo':
-      if (s.lit.includes('icepark')) return { lines: ['Hear that? The whole park is humming. Chicken sang along, badly. It was perfect.'] };
+      if (s.lit.includes('icepark')) return { lines: ['Hear that? The whole park is humming. Chicken sang along, badly. It was perfect.', 'The ice is good for more than carving. There’s a timing post at the north end of the footbridge, for a slalom down the river.'] };
       if (s.ready.includes('icepark')) return { lines: ['That was it, note for note. The lantern’s awake now, so go and light it!'] };
       return {
         lines: [
@@ -78,7 +79,7 @@ export function talkTo(id: PersonId, s: Save): Talk {
         choice: { label: s.started.includes('icepark') ? 'Play it again' : 'Listen to the chimes', action: 'start-icepark' },
       };
     case 'gus':
-      if (s.lit.includes('dredge')) return { lines: ['Eight hundred miles of pipe, and you danced along the top of it. Don’t tell anyone in a hard hat.'] };
+      if (s.lit.includes('dredge')) return { lines: ['Eight hundred miles of pipe, and you danced along the top of it. Don’t tell anyone in a hard hat.', 'Too easy? There’s a timing post by the stairs. Same pipe, against the clock, and this time nothing stops you walking off the edge.'] };
       if (s.ready.includes('dredge')) return { lines: ['All six nuggets! That’s the lantern’s old wick weight, that is. Go and light it.'] };
       return {
         lines: [

@@ -2,6 +2,8 @@
 
 A cozy 3D game set in Fairbanks, Alaska on the winter solstice. Ice fog has settled over the valley. Borrow a sled and a lead dog, relight four Heart Lanterns, and bring back the aurora. Each lantern lifts the fog a little, adds a dog to your team and adds a layer to the music.
 
+Between the landmarks there are seven animals to creep up on and sketch, and four timed runs with medals and a ghost of your best.
+
 **Play it: https://gnomework-studio.github.io/golden-heart/**
 
 Inspired by [Zwergenwald](https://github.com/gnomework-studio/zwergenwald). All code and art here are new; everything is drawn and played from code, with no asset files beyond the fonts and app icons.
@@ -38,6 +40,8 @@ The web version installs as an app and plays offline after the first visit. On A
 | Places, trails, hills, pickups | `src/world/geography.ts` |
 | Buildings and signs | `src/world/landmarks.ts` |
 | People, dogs, dialogue, objectives | `src/data/story.ts` |
+| Field notes, timed runs and medal times | `src/data/extras.ts` |
+| Animals, timed run rules | `src/play/wildlife.ts`, `src/play/trials.ts` |
 | Quest rules | `src/play/quests.ts` |
 | Walking and sledding feel | `src/play/player.ts` |
 | Sky and light for each act | `src/render/atmosphere.ts` |

@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { makeDog, makeGnome, makeMoose, type Dog, type Gnome, type Pose } from '../art/creatures';
 import { Kit } from '../art/kit';
 import { Audio } from '../audio/audio';
-import { DOGS, LANTERN_SPOT, PEOPLE, talkTo, teamFor, type StoryAction } from '../data/story';
+import { DOGS, LANTERN_SPOT, PEOPLE, talkTo, teamFor, type StoryAction, type Objective } from '../data/story';
 import { Player, sledView } from '../play/player';
 import { Quests } from '../play/quests';
 import { Snowballs } from '../play/snowballs';
@@ -23,6 +23,9 @@ import { buildLandmarks, type Landmarks } from '../world/landmarks';
 import { Bus } from './bus';
 import { Input } from './input';
 import { SAVE_KEY, SETTINGS_KEY, freshSave, reviveSave, storage } from './save';
+import { Trials } from '../play/trials';
+import { Wildlife } from '../play/wildlife';
+import { allGold, allNotes } from '../data/extras';
 import { onPipe } from '../play/pipe';
 import { loadSettings, type Settings } from './settings';
 
@@ -33,6 +36,8 @@ const FIREWORKS = [0xffc45c, 0xff7a7a, 0x7fe8c0, 0x9cb8ff, 0xf5a0e0];
 export class Game {
   readonly player = new Player();
   readonly quests: Quests;
+  readonly trials: Trials;
+  readonly wildlife: Wildlife;
   readonly ui: UI;
   readonly input: Input;
   readonly rig = new CameraRig();
@@ -55,7 +60,7 @@ export class Game {
   private readonly frostHair: THREE.Group;
   private readonly people: Array<{ gnome: Gnome; x: number; y: number; z: number; yaw: number; home: number }> = [];
   private readonly strays: Array<{ dog: Dog; from: string }> = [];
-  private readonly moose: Array<{ rig: ReturnType<typeof makeMoose>; x: number; z: number; yaw: number; speed: number; cx: number; cz: number; wait: number }> = [];
+  private readonly moose: Array<{ rig: ReturnType<typeof makeMoose>; door: Interactable; x: number; z: number; yaw: number; speed: number; cx: number; cz: number; wait: number }> = [];
   private readonly doors: Interactable[] = [];
   private readonly lanternLight = new THREE.PointLight(0xffb45e, 0, 15, 1.6);
   private readonly fireLight = new THREE.PointLight(0xff9444, 0, 17, 1.7);
@@ -68,6 +73,7 @@ export class Game {
   private breathTimer = 2;
   private cinema = -1;
   private hush = 0;
+  private goldDust = false;
   private near: Interactable | null = null;
   private readonly at = new THREE.Vector3();
   private readonly spot = new THREE.Vector3();
@@ -94,6 +100,10 @@ export class Game {
     const stored = storage.read(SAVE_KEY);
     this.quests = new Quests(reviveSave(stored), this.marks, this.fx, this.bus);
     this.scene.add(this.quests.group);
+    const save = () => this.quests.save;
+    this.trials = new Trials(save, this.bus, this.fx, () => { this.quests.cancelMail(); this.quests.chimeGame.stop(); });
+    this.wildlife = new Wildlife(save, this.bus, this.fx);
+    this.scene.add(this.trials.group, this.wildlife.group);
 
     this.hero = makeGnome({ parka: 0xc4453d, hat: 0x2f7f86, trim: 0xf3e6d2 });
     this.frostHair = this.buildFrostHair();
@@ -136,6 +146,8 @@ export class Game {
         },
       })),
       ...this.quests.interactables,
+      ...this.trials.interactables,
+      ...this.wildlife.animals.map((a) => a.door),
     );
 
     for (const d of DOGS) {
@@ -150,7 +162,9 @@ export class Game {
     for (const [cx, cz] of [[-88, -118], [58, 92], [150, -100]]) {
       const rig = makeMoose();
       this.scene.add(rig.root);
-      this.moose.push({ rig, x: cx + 9, z: cz + 9, yaw: 0, speed: 0, cx, cz, wait: 2 });
+      const door = this.wildlife.sketchDoor('moose', cx + 9, cz + 9, 10);
+      this.doors.push(door);
+      this.moose.push({ rig, door, x: cx + 9, z: cz + 9, yaw: 0, speed: 0, cx, cz, wait: 2 });
     }
 
     this.input = new Input(canvas);
@@ -212,6 +226,7 @@ export class Game {
     if (fresh) {
       this.quests.save = freshSave();
       this.quests.cancelMail();
+      this.trials.forget();
       this.quests.chimeGame.stop();
       this.quests.sync();
       this.spawn(true);
@@ -224,12 +239,20 @@ export class Game {
     this.ui.banner(s.hasLantern ? 'Welcome back' : 'December 21', s.hasLantern ? this.quests.objective(this.player.pos.x, this.player.pos.z).text : 'Three hours and forty-one minutes of daylight. Use them well.');
   }
 
+  private get goal(): Objective {
+    const p = this.player.pos;
+    return this.trials.objective ?? this.quests.objective(p.x, p.z, p.y);
+  }
+
   private readonly blocked = (x: number, y: number, z: number) => this.col.blocksView(x, y, z);
 
   private syncFromSave(): void {
     const s = this.quests.save;
     this.hero.lantern.visible = s.hasLantern;
     this.frostHair.visible = s.soaked;
+    this.trials.sync();
+    this.lanternLight.color.setHex(allNotes(s) ? 0x6dffc0 : 0xffb45e);
+    this.goldDust = allGold(s);
     this.player.maxWarmth = 100 + s.cocoa.length * 10 + (s.soaked ? 20 : 0);
     this.team.hitch(teamFor(s));
     for (const d of this.strays) d.dog.root.visible = !s.lit.includes(d.from as never);
@@ -252,14 +275,16 @@ export class Game {
       this.persist();
       this.audio.play('success');
       this.ui.banner('Tok is ready to run', 'Press Shift to ride. Creamer’s Field is over the bridge and north.');
-    } else if (a === 'run-mail') this.quests.start('northpole');
+    } else this.trials.stop();
+    if (a === 'give-lantern') return;
+    if (a === 'run-mail') this.quests.start('northpole');
     else this.quests.start(a.replace('start-', '') as 'creamers' | 'icepark' | 'dredge');
   }
 
   private onScreen(s: Screen): void {
     if (s === 'map') {
       const p = this.player;
-      this.ui.renderMap(this.quests.save, p.pos.x, p.pos.z, p.yaw, this.team.size && !p.sledding ? { x: this.team.pos.x, z: this.team.pos.z } : null, this.quests.objective(p.pos.x, p.pos.z));
+      this.ui.renderMap(this.quests.save, p.pos.x, p.pos.z, p.yaw, this.team.size && !p.sledding ? { x: this.team.pos.x, z: this.team.pos.z } : null, this.goal);
     }
     if (s === 'pause') this.persist();
   }
@@ -344,6 +369,7 @@ export class Game {
     const bathing = Math.hypot(p.pos.x - pool.x, p.pos.z - pool.z) < pool.r && p.pos.y < pool.y + 0.3;
     const warm = bathing || this.marks.fires.some((f) => Math.hypot(f.x - p.pos.x, f.z - p.pos.z) < 5.5)
       || s.lit.some((id) => Math.hypot(this.marks.lanterns[id].x - p.pos.x, this.marks.lanterns[id].z - p.pos.z) < 6);
+    p.rails = !this.trials.noRails;
     const ev = p.step(STEP, input, p.sledding ? sledView(p) : this.rig.yaw, !free, this.col, this.team.size, warm);
 
     if (ev.jumped) { this.hero.squash(1.25); this.audio.play('jump'); }
@@ -363,6 +389,7 @@ export class Game {
     if (ev.track) this.leaveTracks();
     if (p.sledding && p.grounded && p.speed > 7) this.fx.snowSpray(p.pos.x - Math.sin(p.yaw), p.pos.y, p.pos.z - Math.cos(p.yaw), p.yaw, Math.min(2.6, p.speed * 0.07 + Math.abs(p.steer) * 1.4));
 
+    if (this.goldDust && p.sledding && p.speed > 7 && Math.random() < 0.12) this.fx.sparkle(p.pos.x - Math.sin(p.yaw), p.pos.y + 0.3, p.pos.z - Math.cos(p.yaw), 0xffcf4a, 2, 0.4);
     this.updateSled(input);
     if (free && input.throwBall && !p.sledding && this.balls.cooldown <= 0) {
       p.yaw = this.balls.throw(p.pos, p.yaw, this.quests.targets);
@@ -371,6 +398,8 @@ export class Game {
     }
     this.balls.update(STEP, this.quests.targets, this.col);
     this.quests.update(STEP, this.time, p);
+    this.trials.update(STEP, p);
+    this.wildlife.update(STEP, p, this.col);
     this.updateMoose();
 
     if (bathing && !s.soaked) {
@@ -465,6 +494,7 @@ export class Game {
       const spot = this.col.resolve(m.x + Math.sin(m.yaw) * v * STEP, heightAt(m.x, m.z), m.z + Math.cos(m.yaw) * v * STEP, 1, 3);
       m.x = spot.x;
       m.z = spot.z;
+      Object.assign(m.door, { x: m.x, y: heightAt(m.x, m.z), z: m.z });
       m.rig.animate(STEP, v);
       if (d < 2.3) {
         // Nobody argues right of way with a moose.
@@ -563,6 +593,8 @@ export class Game {
       if (d < 60) g.gnome.animate(dt, this.time + i * 1.7, 0, 'walk');
     });
     for (const d of this.strays) if (d.dog.root.visible) d.dog.animate(dt, this.time, 0);
+    this.trials.render(this.time);
+    this.wildlife.render(dt, this.time, pos.x, pos.z);
     for (const m of this.moose) {
       m.rig.root.position.set(m.x, heightAt(m.x, m.z) - 0.1, m.z);
       m.rig.root.rotation.y = m.yaw;
@@ -599,10 +631,10 @@ export class Game {
     halo.uFog.value = (this.scene.fog as THREE.FogExp2).density;
     this.audio.update(dt, p.speed, p.sledding, pos.y);
 
-    const goal = this.quests.objective(p.pos.x, p.pos.z, p.pos.y);
+    const goal = this.goal;
     this.ui.hud(dt, {
       place: nearestPlace(p.pos.x, p.pos.z)?.name ?? (p.surface === 'ice' ? 'Chena River' : 'Tanana Valley'),
-      temp: temperatureAt(p.pos.x, p.pos.z), act: this.sky.actName, goal, dist: Math.hypot(goal.x - p.pos.x, goal.z - p.pos.z), busy: this.quests.activity,
+      temp: temperatureAt(p.pos.x, p.pos.z), act: this.sky.actName, goal, dist: Math.hypot(goal.x - p.pos.x, goal.z - p.pos.z), busy: this.trials.activity ?? this.quests.activity,
       camYaw: this.rig.yaw, goalYaw: Math.atan2(goal.x - p.pos.x, goal.z - p.pos.z), warmth: p.warmth, maxWarmth: p.maxWarmth, speed: p.speed, sledding: p.sledding,
       lit: s.lit.length, prompt: this.near?.label ?? null, mark: this.goalMark(goal, Math.hypot(goal.x - p.pos.x, goal.z - p.pos.z)),
     });

@@ -1,8 +1,9 @@
 import type { LanternId } from '../types';
-import { BOUND, PLACES } from '../world/geography';
+import { BOUND, PLACES, TRIAL_SPOTS, type TrialId } from '../world/geography';
 
 export const LANTERNS: readonly LanternId[] = ['creamers', 'icepark', 'dredge', 'northpole'];
 export const SAVE_KEY = 'golden-heart-save';
+export const GHOST_KEY = 'golden-heart-ghosts';
 export const SETTINGS_KEY = 'golden-heart-settings';
 
 export interface Save {
@@ -24,12 +25,16 @@ export interface Save {
   soaked: boolean;
   mailBest: number | null;
   finale: boolean;
+  /** Animals sketched in the field notebook. */
+  notes: string[];
+  /** Best time in seconds for each timed run. */
+  best: Partial<Record<TrialId, number>>;
 }
 
 export const freshSave = (): Save => ({
   version: 1, x: PLACES.plaza.x + 1, z: PLACES.plaza.z + 14, seconds: 0, hasLantern: false,
   met: [], places: [], started: [], ready: [], lit: [], bells: [], nuggets: [], cocoa: [],
-  soaked: false, mailBest: null, finale: false,
+  soaked: false, mailBest: null, finale: false, notes: [], best: {},
 });
 
 /** Accepts anything that was in storage and returns something safe to play. */
@@ -60,6 +65,11 @@ export function reviveSave(raw: unknown): Save {
     cocoa: list(o.cocoa, isStr),
     soaked: o.soaked === true,
     mailBest: typeof o.mailBest === 'number' && o.mailBest > 0 ? o.mailBest : null,
+    notes: list(o.notes, isStr),
+    best: Object.fromEntries(TRIAL_SPOTS.flatMap(({ id }) => {
+      const t = (o.best as Record<string, unknown> | undefined)?.[id];
+      return typeof t === 'number' && Number.isFinite(t) && t > 0 ? [[id, t]] : [];
+    })),
     finale: o.finale === true && lit.length === LANTERNS.length,
   };
 }

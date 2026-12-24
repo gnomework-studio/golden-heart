@@ -4,7 +4,8 @@ import { LANTERNS, type Save } from '../core/save';
 import { DOGS, objectiveFor, type Objective } from '../data/story';
 import { makeRaven } from '../art/creatures';
 import type { Interactable, LanternId } from '../types';
-import { COCOA, LADDERS, NUGGETS, PIPE_TOP, heightAt } from '../world/geography';
+import { NOTES, runInfo, verdict } from '../data/extras';
+import { COCOA, HAUNTS, LADDERS, NUGGETS, PIPE_TOP, heightAt, type AnimalId } from '../world/geography';
 import { makePickup, type Landmarks, type Spot } from '../world/landmarks';
 import type { Particles } from '../render/effects';
 import { ChimeGame, type ChimeEvent } from './chimes';
@@ -82,6 +83,16 @@ export class Quests {
     const { ready, started, bells, nuggets } = this.save;
     const nearest = (spots: Array<{ x: number; z: number; y?: number }>) =>
       ({ ...goal, ...spots.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a)) });
+    if (this.save.finale) {
+      // The story's done, so lead on to whatever is still out there.
+      const left = [
+        ...COCOA.filter((c) => !this.save.cocoa.includes(c.id)),
+        ...(Object.keys(HAUNTS) as AnimalId[]).filter((id) => !this.save.notes.includes(id)).map((id) => HAUNTS[id]),
+        ...(this.save.notes.includes('moose') ? [] : [{ x: -88, z: -118 }]),
+      ];
+      if (!left.length) return { ...goal, text: 'You’ve found everything. The night is yours' };
+      return { ...nearest(left.map((s) => ({ x: s.x, z: s.z }))), text: `Explore. Cocoa ${this.save.cocoa.length} of ${COCOA.length}, field notes ${this.save.notes.length} of ${NOTES.length}` };
+    }
     // Point at the thing itself, not just the neighbourhood.
     if (goal.place === 'dredge' && started.includes('dredge') && !ready.includes('dredge')) {
       const left = NUGGETS.filter((_, i) => !nuggets.includes(i));
@@ -250,7 +261,7 @@ export class Quests {
         if (best) this.save.mailBest = time;
         this.cancelMail();
         this.bus.emit('sfx', { name: 'success' });
-        if (this.save.ready.includes('northpole')) this.bus.emit('banner', { title: `${time.toFixed(1)} seconds`, sub: best ? 'A new best run' : `Your best is ${this.save.mailBest!.toFixed(1)}` });
+        if (this.save.ready.includes('northpole')) this.bus.emit('banner', { title: `${time.toFixed(1)} seconds`, sub: verdict(runInfo('mail'), time, best) });
         else this.finish('northpole', `Mail delivered in ${time.toFixed(1)} seconds. Light it by the post office.`);
         this.changed();
         return;

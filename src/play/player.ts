@@ -33,6 +33,8 @@ export class Player {
   boost = 0;
   /** Steering input smoothed for the dogs, who lean into a turn before the sled does. */
   steer = 0;
+  /** Off for the pipeline dash, where the edges are real. */
+  rails = true;
   private coyote = 0;
   private stride = 0;
   private track = 0;
@@ -76,7 +78,7 @@ export class Player {
 
     if (this.sledding) this.driveSled(dt, wx, wz, wish, jump, !frozen && input.brake, team, ev);
     else {
-      const top = (this.surface === 'trail' ? 7.4 : 6.6) * (this.cold ? 0.65 : 1);
+      const top = (this.surface === 'trail' ? 7.4 : 6.6) * (this.cold ? 0.65 : 1) * (!frozen && input.brake ? 0.5 : 1);
       const grip = this.grounded ? (this.surface === 'ice' ? 3.2 : 18) : 6;
       const k = 1 - Math.exp(-grip * dt);
       this.vel.x += (wx * top - this.vel.x) * k;
@@ -98,7 +100,7 @@ export class Player {
     if (!this.grounded) this.vel.y = this.gliding ? Math.max(this.vel.y - 7 * dt, -2.3) : this.vel.y - GRAVITY * dt;
 
     const want = { x: this.pos.x + this.vel.x * dt, y: this.pos.y + this.vel.y * dt, z: this.pos.z + this.vel.z * dt };
-    if (!this.sledding && onPipe(this.pos.x, this.pos.y, this.pos.z)) {
+    if (this.rails && !this.sledding && onPipe(this.pos.x, this.pos.y, this.pos.z)) {
       if (this.grounded) keepOnPipe(want, this.vel);
       else steerJump(this.pos, this.vel, wx, wz, dt);
     }

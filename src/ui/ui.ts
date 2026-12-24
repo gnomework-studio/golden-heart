@@ -2,7 +2,8 @@ import type { Input } from '../core/input';
 import { LANTERNS, type Save } from '../core/save';
 import type { Settings } from '../core/settings';
 import { teamFor, type Objective, type Person, type StoryAction, type Talk } from '../data/story';
-import { COCOA, NUGGETS, PLACE_LIST } from '../world/geography';
+import { NOTES, RUNS, bestOf, medalFor } from '../data/extras';
+import { COCOA, NUGGETS, PLACES, PLACE_LIST } from '../world/geography';
 import { wrapAngle } from '../render/camera';
 import { drawMap } from './map';
 import { controls, forDevice } from './words';
@@ -64,7 +65,7 @@ export class UI {
       <div class="sheet" id="pause" hidden></div>
       <div class="sheet" id="map" hidden><div class="card map">
         <canvas id="paper" role="img" aria-label="Trail map of the valley"></canvas>
-        <div><h2>Trail map</h2><p id="m-goal"></p><h3>Your team</h3><div class="team" id="m-team"></div><h3>Found so far</h3><p id="m-found"></p><div class="row"><button class="solid" id="m-close">Back to the trail</button></div></div>
+        <div><h2>Trail map</h2><p id="m-goal"></p><h3>Your team</h3><div class="team" id="m-team"></div><h3>Found so far</h3><p id="m-found"></p><h3>Trail times</h3><ul class="runs" id="m-runs"></ul><h3>Field notes</h3><ul class="notes" id="m-notes"></ul><div class="row"><button class="solid" id="m-close">Back to the trail</button></div></div>
       </div></div>
       <div class="sheet" id="ending" hidden></div>`;
 
@@ -202,13 +203,23 @@ export class UI {
     const dogs = teamFor(save);
     el(this.root, '#m-team').innerHTML = dogs.length ? dogs.map((d) => `<p><b>${d.name}</b>${d.line}</p>`).join('') : '<p>No dogs yet. Talk to Birdie.</p>';
     el(this.root, '#m-found').textContent = `${save.lit.length} of 4 lanterns, ${save.cocoa.length} of ${COCOA.length} cocoa, ${save.nuggets.length} of ${NUGGETS.length} nuggets, ${save.places.length} of ${PLACE_LIST.length} places.`;
+    el(this.root, '#m-runs').innerHTML = RUNS.map((r) => {
+      const best = bestOf(save, r.id);
+      const medal = medalFor(r, best);
+      const open = save.lit.includes(r.needs);
+      return `<li class="${medal ?? ''}"><b>${r.name}</b>${medal ? `<i>${medal}, ${best!.toFixed(1)} s</i>` : ''}<span>${!open ? `Light the ${PLACES[r.needs].name} lantern first.` : medal === 'gold' ? '' : `${r.where} Gold is ${r.gold} s.`}</span></li>`;
+    }).join('');
+    el(this.root, '#m-notes').innerHTML = NOTES.map((n) => {
+      const got = save.notes.includes(n.id);
+      return `<li class="${got ? 'got' : ''}"><b>${got ? n.name : 'Not found yet'}</b><span>${got ? n.fact : n.hint}</span></li>`;
+    }).join('');
   }
 
   renderEnding(save: Save): void {
     const box = el(this.root, '#ending');
     box.innerHTML = `<div class="card"><h2>The sky came back</h2>
       <p>Four lanterns, one beacon and a team of good dogs. The days get longer from here.</p>
-      <dl><dt>Time on the trail</dt><dd>${time(save.seconds)}</dd><dt>Best mail run</dt><dd>${save.mailBest ? `${save.mailBest.toFixed(1)} s` : 'None'}</dd><dt>Cocoa found</dt><dd>${save.cocoa.length} of ${COCOA.length}</dd><dt>Hair frozen at the hot springs</dt><dd>${save.soaked ? 'Yes' : 'Not yet'}</dd></dl>
+      <dl><dt>Time on the trail</dt><dd>${time(save.seconds)}</dd><dt>Best mail run</dt><dd>${save.mailBest ? `${save.mailBest.toFixed(1)} s` : 'None'}</dd><dt>Cocoa found</dt><dd>${save.cocoa.length} of ${COCOA.length}</dd><dt>Field notes</dt><dd>${save.notes.length} of ${NOTES.length}</dd><dt>Hair frozen at the hot springs</dt><dd>${save.soaked ? 'Yes' : 'Not yet'}</dd></dl>
       <div class="row"><button class="solid" id="e-back">Stay out under the lights</button></div></div>`;
     el(box, '#e-back').addEventListener('click', () => this.show('play'));
   }
@@ -273,7 +284,7 @@ export class UI {
 
   toast(text: string): void {
     const p = document.createElement('p');
-    p.textContent = text;
+    p.textContent = forDevice(text, this.touch);
     el(this.root, '#toasts').replaceChildren(p);
     this.toastTimer = 3.2;
   }

@@ -1,4 +1,5 @@
-import { BOUND, HALF, PLACE_LIST, TRAILS, heightAt, riverZ } from '../world/geography';
+import { BOUND, HALF, PLACE_LIST, TRAILS, TRIAL_SPOTS, heightAt, riverZ } from '../world/geography';
+import { runInfo } from '../data/extras';
 import type { Save } from '../core/save';
 import { LANTERN_SPOT, type Objective } from '../data/story';
 
@@ -95,6 +96,19 @@ export function drawMap(canvas: HTMLCanvasElement, save: Save, x: number, z: num
     g.strokeText(p.name, tx, py + 40);
     g.fillStyle = '#2a2140';
     g.fillText(p.name, tx, py + 40);
+  }
+  // Timing posts, once they're open
+  g.font = '700 15px Figtree, sans-serif';
+  for (const t of TRIAL_SPOTS) {
+    if (!save.lit.includes(runInfo(t.id).needs)) continue;
+    const [px, py] = [at(t.post[0]), at(t.post[1])];
+    g.fillStyle = '#2f6fb8';
+    g.fillRect(px - 2, py - 22, 4, 24);
+    g.beginPath();
+    g.moveTo(px + 2, py - 22);
+    g.lineTo(px + 20, py - 15);
+    g.lineTo(px + 2, py - 8);
+    g.fill();
   }
   g.strokeStyle = '#b93f3a';
   g.lineWidth = 5;
