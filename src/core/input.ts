@@ -13,6 +13,10 @@ export class Input {
   touchBrake = false;
   orbitYaw = 0;
   orbitPitch = 0;
+  /** Multiplies the camera distance, from a pinch or the mouse wheel. */
+  zoom = 1;
+  /** A tap on the world. Return true if it hit something, so it isn't also a throw. */
+  onTap: (x: number, y: number) => boolean = () => false;
   onMenu: (key: MenuKey) => void = () => {};
 
   constructor(canvas: HTMLCanvasElement) {
@@ -34,12 +38,25 @@ export class Input {
 
     let drag: { id: number; x: number; y: number; moved: number } | null = null;
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    const fingers = new Map<number, { x: number; y: number }>();
+    const spread = () => { const [a, b] = [...fingers.values()]; return Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)); };
+    canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.zoom *= Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.002); }, { passive: false });
     canvas.addEventListener('pointerdown', (e) => {
-      if (drag) return;
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (drag) { drag.moved = 99; return; }
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 };
       try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ }
     });
     canvas.addEventListener('pointermove', (e) => {
+      const finger = fingers.get(e.pointerId);
+      if (finger && fingers.size === 2) {
+        const before = spread();
+        finger.x = e.clientX;
+        finger.y = e.clientY;
+        this.zoom *= before / spread();
+        if (drag?.id === e.pointerId) { drag.x = e.clientX; drag.y = e.clientY; }
+        return;
+      }
       if (!drag || drag.id !== e.pointerId) return;
       const dx = e.clientX - drag.x;
       const dy = e.clientY - drag.y;
@@ -51,9 +68,10 @@ export class Input {
       this.orbitPitch += dy * k * 0.7;
     });
     const end = (e: PointerEvent) => {
+      fingers.delete(e.pointerId);
       if (drag?.id !== e.pointerId) return;
       // A click that didn't turn into a drag is a throw.
-      if (e.type === 'pointerup' && drag.moved < 6 && e.pointerType === 'mouse') this.pressed.add('Throw');
+      if (e.type === 'pointerup' && drag.moved < 12 && !this.onTap(e.clientX, e.clientY) && e.pointerType === 'mouse' && drag.moved < 6) this.pressed.add('Throw');
       drag = null;
     };
     canvas.addEventListener('pointerup', end);

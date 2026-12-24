@@ -14,7 +14,7 @@ interface Act {
 
 /** One act per relit lantern. The ice fog thins each time, until the sky finally opens. */
 export const ACTS: readonly Act[] = [
-  { name: 'Ice fog', top: 0x9aa9cc, horizon: 0xe2c6cb, glow: 0xffe9c9, fog: 0.0155, sun: 0xffd9b8, sunPower: 1.5, sunDir: [0.35, 0.26, 1], sky: 0xcfd6ee, ground: 0x8d86a6, fill: 1.35, sunDogs: 1, stars: 0, aurora: 0, lamps: 0.75 },
+  { name: 'Ice fog', top: 0x9aa9cc, horizon: 0xe2c6cb, glow: 0xffe9c9, fog: 0.0125, sun: 0xffd9b8, sunPower: 1.5, sunDir: [0.35, 0.26, 1], sky: 0xcfd6ee, ground: 0x8d86a6, fill: 1.35, sunDogs: 1, stars: 0, aurora: 0, lamps: 0.75 },
   { name: 'Low gold sun', top: 0x5f8ccb, horizon: 0xffd2a1, glow: 0xffc46f, fog: 0.0082, sun: 0xffc07a, sunPower: 2.5, sunDir: [0.1, 0.24, 1], sky: 0xb9cdf2, ground: 0x7d749c, fill: 1.15, sunDogs: 0.8, stars: 0, aurora: 0, lamps: 0.55 },
   { name: 'Alpenglow', top: 0x5560ae, horizon: 0xffa295, glow: 0xff7f6b, fog: 0.0062, sun: 0xff9a78, sunPower: 2.1, sunDir: [-0.45, 0.2, 1], sky: 0xb3a5dd, ground: 0x6b5d8c, fill: 1.1, sunDogs: 0.25, stars: 0.12, aurora: 0, lamps: 0.8 },
   { name: 'Blue hour', top: 0x20285f, horizon: 0x9a7fc0, glow: 0xc78bc0, fog: 0.0048, sun: 0xa9b4ff, sunPower: 1.1, sunDir: [-0.7, 0.5, 0.6], sky: 0x7c86cf, ground: 0x474373, fill: 1.15, sunDogs: 0, stars: 0.6, aurora: 0.16, lamps: 1 },

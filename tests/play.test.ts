@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildWorld, input } from './helpers';
 import { Bus } from '../src/core/bus';
 import { LANTERNS, freshSave, reviveSave } from '../src/core/save';
+import { PIPE_TOP } from '../src/world/geography';
 import { PEOPLE, objectiveFor, talkTo, teamFor } from '../src/data/story';
 import { ChimeGame, TUNES } from '../src/play/chimes';
 import { Player } from '../src/play/player';
@@ -68,6 +69,17 @@ describe('the story', () => {
     const bus = new Bus();
     return { q: new Quests(freshSave(), marks, new Particles(), bus), bus };
   };
+
+  it('points at the next nugget on the pipe, and at a way up from the ground', () => {
+    const q = make().q;
+    q.save.hasLantern = true;
+    q.start('dredge');
+    expect(q.objective(70, -150, PIPE_TOP)).toMatchObject({ x: 64 });
+    q.save.nuggets.push(0);
+    expect(q.objective(70, -150, PIPE_TOP)).toMatchObject({ x: 82, z: -156 });
+    expect(q.objective(91, -154, 4)).toMatchObject({ x: 87.6, z: -155 });
+    expect(q.objective(44, -140, 4)).toMatchObject({ x: 43 });
+  });
 
   it('can be finished in any order, and always has somewhere to go next', () => {
     for (let shift = 0; shift < 4; shift++) {

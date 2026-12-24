@@ -3,7 +3,7 @@ import { Kit, signFace } from '../art/kit';
 import type { Halos } from '../render/effects';
 import type { LanternId } from '../types';
 import type { Collision } from './collision';
-import { BRIDGE, HOMES, MAIL_GATES, PIPE_RUNS, PIPE_TOP, PLACES, heightAt, rng, riverZ } from './geography';
+import { BRIDGE, HOMES, LADDERS, MAIL_GATES, PIPE_RUNS, PIPE_TOP, PLACES, heightAt, rng, riverZ } from './geography';
 
 export interface HeartLantern { x: number; y: number; z: number; set: (lit: boolean) => void }
 export interface Chime { x: number; y: number; z: number; color: number; ring: () => void; update: (dt: number) => void }
@@ -335,7 +335,7 @@ export function buildLandmarks(col: Collision, halos: Halos): Landmarks {
 
     const tones = [0xff7a8a, 0xffd166, 0x5fe0b0, 0x78a8ff];
     tones.forEach((color, i) => {
-      const cx = x - 6 + i * 4.6;
+      const cx = x - 4 + i * 3.2;
       const cz = z - 10 + Math.abs(i - 1.5) * 1.3;
       const cy = g(cx, cz);
       const h = 4.3 - i * 0.6;
@@ -348,7 +348,7 @@ export function buildLandmarks(col: Collision, halos: Halos): Landmarks {
       let glow = 0;
       chimes.push({
         x: cx, y: cy + 1.4, z: cz, color,
-        ring: () => { glow = 1; },
+        ring: () => { glow = 1.25; },
         update: (dt) => {
           if (glow <= 0 && mat.emissiveIntensity === 0.3) return;
           glow = Math.max(0, glow - dt * 1.7);
@@ -425,7 +425,12 @@ export function buildLandmarks(col: Collision, halos: Halos): Landmarks {
       }
     });
     // Broken ends where a maintenance section is out
-    for (const [ex, ez] of [[90, -156], [94, -156], [118, -150], [124, -150]]) k.at(ex, mid, ez).box(0.14, 1.9, 1.9, 0xe88534, 0, -0.95);
+    for (const [ex, ez] of [[90.4, -156], [93.6, -156], [119, -150], [123, -150]]) k.at(ex, mid, ez).box(0.14, 1.9, 1.9, 0xe88534, 0, -0.95);
+    for (const [lx, lz] of LADDERS) {
+      k.at(lx, 0, lz + 1);
+      for (const s of [-0.32, 0.32]) k.box(0.09, PIPE_TOP + 0.5 - y, 0.09, 0xe88534, s, y, 0);
+      for (let r = y + 0.35; r < PIPE_TOP; r += 0.42) k.box(0.64, 0.07, 0.07, 0xffb45c, 0, r, 0);
+    }
     // Service stairs
     for (let i = 0; i < 8; i++) {
       const sx = 43.6 + i * 1.05;

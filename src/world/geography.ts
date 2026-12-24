@@ -194,10 +194,12 @@ export const MAIL_GATES: ReadonlyArray<readonly [number, number]> = [
 
 /** Flat-topped pipeline runs, [x0, x1, z]. The breaks between them have to be jumped. */
 export const PIPE_RUNS: ReadonlyArray<readonly [number, number, number]> = [
-  [52, 72, -150], [72, 90, -156], [94, 108, -156], [108, 118, -150], [124, 143, -150],
+  [52, 72, -150], [72, 90.4, -156], [93.6, 108, -156], [108, 119, -150], [123, 143, -150],
 ];
 export const PIPE_TOP = PLACES.dredge.h + 3.5;
 
+/** Ladders beside the jumps, so a miss costs seconds and not the whole walk back. */
+export const LADDERS: ReadonlyArray<readonly [number, number]> = [[87.6, -156], [116.2, -150]];
 export const NUGGETS: ReadonlyArray<readonly [number, number]> = [
   [64, -150], [82, -156], [101, -156], [113, -150], [131, -150], [141, -150],
 ];

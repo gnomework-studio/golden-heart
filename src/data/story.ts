@@ -73,7 +73,7 @@ export function talkTo(id: PersonId, s: Save): Talk {
       return {
         lines: [
           'Best ice in the world comes out of a pond right here in Fairbanks. Clear enough to read your mail through.',
-          'I carved four chimes from it. They’ll play a tune, and you play it back. Tap them with E, or show off and hit them with snowballs.',
+          'I carved four chimes from it. They’ll play a tune, and you play it back. Ring them with E, or show off and hit them with snowballs.',
         ],
         choice: { label: s.started.includes('icepark') ? 'Play it again' : 'Listen to the chimes', action: 'start-icepark' },
       };
@@ -83,7 +83,7 @@ export function talkTo(id: PersonId, s: Save): Talk {
       return {
         lines: [
           'This dredge chewed up the creek for thirty-odd years and still missed a bit. Six nuggets, and a raven dropped the lot on top of the pipeline.',
-          'Stairs are at the west end. Two sections are out for repair, so take a run at the gaps. Hold Space in the air and your scarf will carry you.',
+          'Stairs are at the west end. Two sections are out for repair, so take a run at the gaps. Hold Space in the air and your scarf will carry you. If you fall, look for the orange ladders.',
           s.started.includes('dredge') ? `You’ve got ${s.nuggets.length} of ${NUGGETS.length}.` : 'Fall off and you’ll land in a snowbank. I’ve tested it plenty.',
         ],
         choice: s.started.includes('dredge') ? undefined : { label: 'Climb the pipeline', action: 'start-dredge' },
@@ -113,7 +113,7 @@ export function talkTo(id: PersonId, s: Save): Talk {
   }
 }
 
-export interface Objective { text: string; place: PlaceId; x: number; z: number }
+export interface Objective { text: string; place: PlaceId; x: number; z: number; /** Ground level unless given. */ y?: number }
 
 const TASK: Record<LanternId, (s: Save) => string> = {
   creamers: (s) => `Get the bells back from the ravens, ${s.bells.length} of 3`,

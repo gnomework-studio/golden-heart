@@ -105,6 +105,44 @@ describe('the pipeline', () => {
   });
 });
 
+describe('the pipeline for a clumsy player', () => {
+  const start = (x: number, z: number) => {
+    const p = new Player();
+    p.place(x, z, Math.PI / 2);
+    p.pos.y = p.prev.y = PIPE_TOP;
+    return p;
+  };
+
+  it('cannot be walked off, whichever way you push', () => {
+    for (const [x, z] of [[60, -150], [72, -153], [90, -156], [94, -156], [108, -153], [118.8, -150], [123.4, -150]]) {
+      for (let a = 0; a < 16; a++) {
+        const p = start(x, z);
+        for (let t = 0; t < 50; t++) p.step(DT, input({ moveX: Math.cos((a * Math.PI) / 8), moveZ: Math.sin((a * Math.PI) / 8) }), 0, false, col, 0, true);
+        expect([x, a, p.grounded, p.pos.y]).toEqual([x, a, true, PIPE_TOP]);
+      }
+    }
+  });
+
+  it.each([[90.4, 93.6, -156], [119, 123, -150]])('can jump the gap at %f from a standstill or a run, up to 30 degrees off', (from, to, z) => {
+    for (const run of [0, 6]) for (const off of [-30, 0, 30]) for (const side of [-0.5, 0, 0.5]) for (const hold of [true, false]) {
+      const p = start(from + 0.2 - run, z + side);
+      const a = (off * Math.PI) / 180;
+      const push = { moveX: Math.cos(a), moveZ: Math.sin(a), jumpHeld: hold };
+      for (let t = 0; t < 120 && p.pos.x < from - 0.3; t++) p.step(DT, input(push), 0, false, col, 0, true);
+      p.step(DT, input({ ...push, jump: true }), 0, false, col, 0, true);
+      for (let t = 0; t < 150 && !p.grounded; t++) p.step(DT, input(push), 0, false, col, 0, true);
+      expect({ run, off, side, hold, over: p.pos.x > to - 0.5, y: p.pos.y }).toEqual({ run, off, side, hold, over: true, y: PIPE_TOP });
+    }
+  });
+
+  it('still lets you hop off sideways', () => {
+    const p = start(80, -156);
+    p.step(DT, input({ moveZ: 1, jump: true }), 0, false, col, 0, true);
+    for (let t = 0; t < 120; t++) p.step(DT, input({ moveZ: 1 }), 0, false, col, 0, true);
+    expect(p.pos.y).toBeLessThan(PIPE_TOP - 2);
+  });
+});
+
 describe('the mail run', () => {
   it.each([1, 4])('beats the clock with %i dog(s)', (team) => {
     const p = new Player();

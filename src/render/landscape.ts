@@ -103,6 +103,17 @@ function birchGeometry(): THREE.BufferGeometry {
 }
 
 /** One instanced mesh per species per map cell, so off-screen forest is culled wholesale. */
+/** Trees standing between the camera and the player thin out instead of filling the screen. */
+function forestMaterial(): THREE.Material {
+  const mat = materials.solid.clone();
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      float keep = max(smoothstep(8., 10., vViewPosition.z), smoothstep(1.6, 2.6, length(vViewPosition.xy)) * smoothstep(3., 5., vViewPosition.z));
+      if (keep < fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715)))) + .01) discard;`);
+  };
+  return mat;
+}
+
 export function makeForest(trees: readonly Tree[]): THREE.Group {
   const group = new THREE.Group();
   const cells = 7;
@@ -114,10 +125,11 @@ export function makeForest(trees: readonly Tree[]): THREE.Group {
     (bins.get(k) ?? bins.set(k, []).get(k)!).push(t);
   }
   const shapes = { spruce: spruceGeometry(), birch: birchGeometry() };
+  const bark = forestMaterial();
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   for (const bin of bins.values()) {
-    const mesh = new THREE.InstancedMesh(shapes[bin[0].kind], materials.solid, bin.length);
+    const mesh = new THREE.InstancedMesh(shapes[bin[0].kind], bark, bin.length);
     bin.forEach((t, i) => {
       q.setFromEuler(new THREE.Euler(t.lean, t.rot, t.lean * 0.6));
       m.compose(new THREE.Vector3(t.x, t.y - 0.1, t.z), q, new THREE.Vector3(t.scale, t.scale * 1.05, t.scale));

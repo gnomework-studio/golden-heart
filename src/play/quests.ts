@@ -4,10 +4,11 @@ import { LANTERNS, type Save } from '../core/save';
 import { DOGS, objectiveFor, type Objective } from '../data/story';
 import { makeRaven } from '../art/creatures';
 import type { Interactable, LanternId } from '../types';
-import { COCOA, NUGGETS, PIPE_TOP, heightAt } from '../world/geography';
+import { COCOA, LADDERS, NUGGETS, PIPE_TOP, heightAt } from '../world/geography';
 import { makePickup, type Landmarks, type Spot } from '../world/landmarks';
 import type { Particles } from '../render/effects';
 import { ChimeGame, type ChimeEvent } from './chimes';
+import { onPipe } from './pipe';
 import type { Player } from './player';
 import type { Target } from './snowballs';
 
@@ -74,10 +75,24 @@ export class Quests {
   }
 
   get act(): number { return this.save.finale ? 5 : this.save.lit.length; }
-  objective(x: number, z: number): Objective {
+  objective(x: number, z: number, y = 0): Objective {
     const gate = this.mail && this.marks.gates[this.mail.gate];
     if (this.mail && gate) return { text: `Gate ${this.mail.gate + 1} of ${this.marks.gates.length}`, place: 'northpole', x: gate.x, z: gate.z };
-    return objectiveFor(this.save, x, z);
+    const goal = objectiveFor(this.save, x, z);
+    const { ready, started, bells, nuggets } = this.save;
+    const nearest = (spots: Array<{ x: number; z: number; y?: number }>) =>
+      ({ ...goal, ...spots.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a)) });
+    // Point at the thing itself, not just the neighbourhood.
+    if (goal.place === 'dredge' && started.includes('dredge') && !ready.includes('dredge')) {
+      const left = NUGGETS.filter((_, i) => !nuggets.includes(i));
+      if (onPipe(x, y, z) && left.length) return nearest(left.map(([nx, nz]) => ({ x: nx, z: nz, y: PIPE_TOP })));
+      return nearest([{ x: 43, z: -150 }, ...LADDERS.map(([lx, lz]) => ({ x: lx, z: lz + 1 }))]);
+    }
+    if (goal.place === 'creamers' && started.includes('creamers') && !ready.includes('creamers')) {
+      const left = this.ravens.filter((_, i) => !bells.includes(i)).map((r) => ({ x: r.target.x, z: r.target.z, y: r.target.y - 2.4 }));
+      if (left.length) return nearest(left);
+    }
+    return goal;
   }
 
   /** Makes the world agree with the save, after loading or any change. */
@@ -177,7 +192,7 @@ export class Quests {
 
   // --- chimes ---------------------------------------------------------------------------------
 
-  private strike(i: number): void {
+  strike(i: number): void {
     if (this.chimeGame.state === 'repeat') this.handleChimes(this.chimeGame.strike(i));
     else if (this.chimeGame.state !== 'listen') this.ring(i);
   }

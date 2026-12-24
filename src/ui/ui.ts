@@ -44,6 +44,7 @@ export class UI {
         <div class="tools"><button id="b-map">Map</button><button id="b-pause">Pause</button></div>
         <div class="vitals"><div><span>Warmth</span><span id="ride"></span></div><div class="meter" id="meter"><i></i></div><div class="lamps" id="lamps" role="img">${heart.repeat(4)}</div></div>
         <div class="keys" id="keys">${KEYS.map(([k, v]) => `<span>${v}<kbd>${k}</kbd></span>`).join('')}</div>
+        <div class="mark" id="mark" hidden aria-hidden="true"><i></i><span></span></div>
         <button class="prompt" id="prompt" hidden><kbd>E</kbd><span></span></button>
         <div class="pad" id="pad" hidden>
           <div class="stick" id="stick"><i></i></div>
@@ -215,6 +216,8 @@ export class UI {
   // --- conversation ---------------------------------------------------------------------------
 
   openTalk(who: Person, talk: Talk): void {
+    this.bannerTimer = 0;
+    el(this.root, '#banner').hidden = true;
     this.talkState = { talk, line: 0 };
     const box = el(this.root, '#talk');
     el(box, 'h2').textContent = who.name;
@@ -295,7 +298,16 @@ export class UI {
   hud(dt: number, d: {
     place: string; temp: number; act: string; goal: Objective; dist: number; busy: string | null; camYaw: number; goalYaw: number;
     warmth: number; maxWarmth: number; speed: number; sledding: boolean; lit: number; prompt: string | null;
+    mark: { x: number; y: number; side: number } | null;
   }): void {
+    const mark = el(this.root, '#mark');
+    mark.hidden = !d.mark || this.bannerTimer > 0;
+    if (d.mark) {
+      mark.style.left = `${(d.mark.x * 100).toFixed(2)}%`;
+      mark.style.top = `${(d.mark.y * 100).toFixed(2)}%`;
+      mark.dataset.side = String(d.mark.side);
+      el(mark, 'span').textContent = `${Math.round(d.dist)} m`;
+    }
     if (this.bannerTimer > 0 && (this.bannerTimer -= dt) <= 0) el(this.root, '#banner').hidden = true;
     if (this.toastTimer > 0 && (this.toastTimer -= dt) <= 0) el(this.root, '#toasts').replaceChildren();
     if (this.keysTimer > 0 && this.screen === 'play' && (this.keysTimer -= dt) <= 0) el(this.root, '#keys').style.opacity = '0';

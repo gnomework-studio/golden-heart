@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { InputFrame, Surface } from '../types';
 import type { Collision } from '../world/collision';
 import { heightAt, surfaceAt, temperatureAt } from '../world/geography';
+import { keepOnPipe, onPipe, steerJump } from './pipe';
 import { wrapAngle } from '../render/camera';
 
 export const RADIUS = 0.42;
@@ -91,6 +92,10 @@ export class Player {
     if (!this.grounded) this.vel.y = this.gliding ? Math.max(this.vel.y - 7 * dt, -2.3) : this.vel.y - GRAVITY * dt;
 
     const want = { x: this.pos.x + this.vel.x * dt, y: this.pos.y + this.vel.y * dt, z: this.pos.z + this.vel.z * dt };
+    if (!this.sledding && onPipe(this.pos.x, this.pos.y, this.pos.z)) {
+      if (this.grounded) keepOnPipe(want, this.vel);
+      else steerJump(this.pos, this.vel, wx, wz, dt);
+    }
     const hit = col.resolve(want.x, want.y, want.z, RADIUS, HEIGHT);
     if (hit.nx || hit.nz) {
       const into = this.vel.x * hit.nx + this.vel.z * hit.nz;

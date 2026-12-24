@@ -6,7 +6,11 @@ export const wrapAngle = (a: number): number => Math.atan2(Math.sin(a), Math.cos
 type Blocked = (x: number, y: number, z: number) => boolean;
 
 const MIN_PITCH = 0.08;
-const MAX_PITCH = 0.85;
+const MAX_PITCH = 0.95;
+const BASE_FOV = 50;
+
+export interface Framing { x: number; y: number; z: number; width: number }
+export interface View { sledding: boolean; team: number; calm: boolean; blocked: Blocked; pipe: boolean; frame: Framing | null }
 
 /**
  * Third-person follow camera. The follow behaviour is Zwergenwald's: a calm cone where small
@@ -15,8 +19,12 @@ const MAX_PITCH = 0.85;
 export class CameraRig {
   readonly camera: THREE.PerspectiveCamera;
   yaw = Math.PI;
-  pitch = 0.3;
+  pitch = 0.36;
   private dist = 10;
+  private zoom = 1;
+  /** Vertical field of view. A phone held upright needs more, or it's like looking through a tube. */
+  private base = BASE_FOV;
+  private far = 1;
   private readonly look = new THREE.Vector3();
   private readonly want = new THREE.Vector3();
   private hold = 0;
@@ -27,6 +35,19 @@ export class CameraRig {
   constructor() {
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.2, 1100);
   }
+
+  setAspect(aspect: number): void {
+    this.camera.aspect = aspect;
+    const across = Math.atan(Math.tan((22 * Math.PI) / 180) / aspect) * (360 / Math.PI);
+    this.base = Math.max(BASE_FOV, Math.min(68, across));
+    this.far = aspect < 1 ? 1.2 : 1;
+    this.camera.fov = this.base;
+    this.camera.updateProjectionMatrix();
+  }
+
+  get fov(): number { return this.base; }
+
+  zoomBy(k: number): void { this.zoom = Math.max(0.6, Math.min(1.7, this.zoom * k)); }
 
   shake(amount: number): void { this.shakeAmount = Math.max(this.shakeAmount, amount); }
 
@@ -49,7 +70,7 @@ export class CameraRig {
     this.camera.position.copy(pos);
     this.look.copy(look);
     this.camera.lookAt(look);
-    this.setFov(fov);
+    this.setFov(Math.max(fov, this.base));
   }
 
   private setFov(fov: number): void {
@@ -82,10 +103,21 @@ export class CameraRig {
     target: THREE.Vector3,
     playerYaw: number,
     speed: number,
-    opts: { sledding: boolean; team: number; calm: boolean; blocked: Blocked },
+    opts: View,
   ): void {
     this.hold = Math.max(0, this.hold - dt);
-    if (this.hold <= 0 && speed > 0.5) {
+    if (opts.frame) {
+      this.frame(dt, opts.frame);
+      return;
+    }
+    if (opts.pipe) {
+      // Always look east along the pipe, a little from above, so forward stays forward at the corners.
+      if (this.hold <= 0) {
+        const ease = 1 - Math.exp(-3 * dt);
+        this.yaw = wrapAngle(this.yaw + wrapAngle(-Math.PI / 2 - this.yaw) * ease);
+        this.pitch += (0.5 - this.pitch) * ease;
+      }
+    } else if (this.hold <= 0 && speed > 0.5) {
       const diff = wrapAngle(playerYaw + Math.PI - this.yaw);
       const abs = Math.abs(diff);
       const cone = opts.sledding ? 0.06 : 0.35;
@@ -103,7 +135,7 @@ export class CameraRig {
       }
     }
 
-    const wantDist = opts.sledding ? 9.5 + opts.team * 0.85 : 8.6;
+    const wantDist = (opts.sledding ? 10.5 + opts.team * 0.9 : 10.8) * this.far * this.zoom;
     this.dist += (wantDist - this.dist) * (1 - Math.exp(-3 * dt));
 
     this.placeClear(target, opts.blocked);
@@ -120,6 +152,20 @@ export class CameraRig {
     }
     this.camera.lookAt(this.look);
     const kick = opts.calm || !opts.sledding ? 0 : Math.min(13, Math.max(0, speed - 8) * 1.05);
-    this.setFov(this.camera.fov + (50 + kick - this.camera.fov) * (1 - Math.exp(-3.5 * dt)));
+    this.setFov(this.camera.fov + (this.base + kick * (BASE_FOV / this.base) - this.camera.fov) * (1 - Math.exp(-3.5 * dt)));
+  }
+
+  /** Steps back until the whole width fits, looking north. Used for the chimes. */
+  private frame(dt: number, f: Framing): void {
+    const ease = 1 - Math.exp(-3 * dt);
+    this.setFov(this.camera.fov + (this.base - this.camera.fov) * ease);
+    const across = Math.tan((this.base * Math.PI) / 360) * this.camera.aspect;
+    const back = Math.max(13, f.width / 2 / across);
+    this.want.set(f.x, f.y + back * 0.34, f.z + back);
+    this.camera.position.lerp(this.want, ease);
+    this.want.set(f.x, f.y, f.z);
+    this.look.lerp(this.want, ease);
+    this.camera.lookAt(this.look);
+    this.yaw = wrapAngle(this.yaw - wrapAngle(this.yaw) * ease);
   }
 }

@@ -12,17 +12,18 @@ import { Quests } from '../play/quests';
 import { Snowballs } from '../play/snowballs';
 import { DogTeam } from '../play/team';
 import { Atmosphere } from '../render/atmosphere';
-import { CameraRig, wrapAngle } from '../render/camera';
+import { CameraRig, wrapAngle, type Framing } from '../render/camera';
 import { Halos, Particles, Tracks, makeDiamondDust } from '../render/effects';
 import { makeForest, makeTerrain } from '../render/landscape';
 import type { InputFrame, Interactable } from '../types';
 import { UI, type Screen } from '../ui/ui';
 import { Collision } from '../world/collision';
-import { BRIDGE, PLACES, heightAt, nearestPlace, plantForest, temperatureAt } from '../world/geography';
+import { BRIDGE, LADDERS, PIPE_TOP, PLACES, heightAt, nearestPlace, plantForest, temperatureAt } from '../world/geography';
 import { buildLandmarks, type Landmarks } from '../world/landmarks';
 import { Bus } from './bus';
 import { Input } from './input';
 import { SAVE_KEY, SETTINGS_KEY, freshSave, reviveSave, storage } from './save';
+import { onPipe } from '../play/pipe';
 import { loadSettings, type Settings } from './settings';
 
 const STEP = 1 / 60;
@@ -69,6 +70,7 @@ export class Game {
   private hush = 0;
   private near: Interactable | null = null;
   private readonly at = new THREE.Vector3();
+  private readonly spot = new THREE.Vector3();
   private slow = { frames: 0, time: 0, scale: 1 };
 
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement) {
@@ -125,6 +127,14 @@ export class Game {
         id: 'truck', label: 'Look at the truck', x: -17, y: PLACES.plaza.h, z: 45, radius: 4, enabled: () => this.quests.save.hasLantern,
         run: () => this.ui.toast('Plugged in for the night. The tires have frozen square, so the first mile will be bumpy'),
       },
+      ...LADDERS.map(([x, z], i): Interactable => ({
+        id: `ladder:${i}`, label: 'Climb the ladder', x, y: heightAt(x, z + 1), z: z + 1, radius: 2.6, enabled: () => true,
+        run: () => {
+          this.player.place(x, z, Math.PI / 2);
+          this.player.pos.y = this.player.prev.y = PIPE_TOP;
+          this.audio.play('jump');
+        },
+      })),
       ...this.quests.interactables,
     );
 
@@ -144,6 +154,7 @@ export class Game {
     }
 
     this.input = new Input(canvas);
+    this.input.onTap = (x, y) => this.tapChime(x, y);
     this.ui = new UI(uiRoot, this.input, {
       begin: (fresh) => this.begin(fresh),
       settings: (patch) => { this.settings = { ...this.settings, ...patch }; storage.write(SETTINGS_KEY, this.settings); this.applySettings(); },
@@ -272,9 +283,8 @@ export class Game {
     this.renderer.setSize(w, h, false);
     this.composer.setPixelRatio(ratio);
     this.composer.setSize(w, h);
-    this.rig.camera.aspect = w / h;
-    this.rig.camera.updateProjectionMatrix();
-    const scale = (h * ratio) / (2 * Math.tan((25 * Math.PI) / 180));
+    this.rig.setAspect(w / h);
+    const scale = (h * ratio) / (2 * Math.tan((this.rig.fov * Math.PI) / 360));
     for (const m of [this.fx.points.material, this.dust.material, this.halos.mesh!.material]) m.uniforms.uScale.value = scale;
   }
 
@@ -528,8 +538,11 @@ export class Game {
       this.rig.pose(new THREE.Vector3(c.x + Math.sin(a) * 25, c.h + 6.2, c.z + Math.cos(a) * 25), new THREE.Vector3(c.x - 5, c.h + 5, c.z - 4), 52);
     } else {
       if (screen === 'play') this.rig.orbit(this.input.orbitYaw, this.input.orbitPitch);
-      this.rig.update(dt, pos, yaw, p.speed, { sledding: p.sledding, team: this.team.size, calm, blocked: this.blocked });
+      this.rig.update(dt, pos, yaw, p.speed, { sledding: p.sledding, team: this.team.size, calm, blocked: this.blocked, frame: this.chimeView(),
+        pipe: !p.sledding && onPipe(pos.x, pos.y, pos.z) });
     }
+    this.rig.zoomBy(this.input.zoom);
+    this.input.zoom = 1;
     this.input.orbitYaw = this.input.orbitPitch = 0;
 
     // The musher stands on the runners at the back of the sled.
@@ -586,13 +599,52 @@ export class Game {
     halo.uFog.value = (this.scene.fog as THREE.FogExp2).density;
     this.audio.update(dt, p.speed, p.sledding, pos.y);
 
-    const goal = this.quests.objective(p.pos.x, p.pos.z);
+    const goal = this.quests.objective(p.pos.x, p.pos.z, p.pos.y);
     this.ui.hud(dt, {
       place: nearestPlace(p.pos.x, p.pos.z)?.name ?? (p.surface === 'ice' ? 'Chena River' : 'Tanana Valley'),
       temp: temperatureAt(p.pos.x, p.pos.z), act: this.sky.actName, goal, dist: Math.hypot(goal.x - p.pos.x, goal.z - p.pos.z), busy: this.quests.activity,
       camYaw: this.rig.yaw, goalYaw: Math.atan2(goal.x - p.pos.x, goal.z - p.pos.z), warmth: p.warmth, maxWarmth: p.maxWarmth, speed: p.speed, sledding: p.sledding,
-      lit: s.lit.length, prompt: this.near?.label ?? null,
+      lit: s.lit.length, prompt: this.near?.label ?? null, mark: this.goalMark(goal, Math.hypot(goal.x - p.pos.x, goal.z - p.pos.z)),
     });
+  }
+
+  /** While the chimes play, stand back far enough to see all four. */
+  private chimeView(): Framing | null {
+    const c = this.marks.chimes;
+    const p = this.player.pos;
+    const x = (c[0].x + c[3].x) / 2;
+    const on = this.quests.chimeGame.state === 'listen' || this.quests.chimeGame.state === 'repeat';
+    return on && Math.hypot(p.x - x, p.z - c[0].z) < 26 ? { x, y: c[0].y + 0.6, z: c[1].z, width: 13.5 } : null;
+  }
+
+  private tapChime(x: number, y: number): boolean {
+    if (this.ui.screen !== 'play' || !this.chimeView() || this.quests.chimeGame.state !== 'repeat') return false;
+    let best = Math.max(44, innerWidth * 0.11);
+    let hit = -1;
+    this.marks.chimes.forEach((c, i) => {
+      this.spot.set(c.x, c.y, c.z).project(this.rig.camera);
+      const dx = (this.spot.x * 0.5 + 0.5) * innerWidth - x;
+      const dy = (0.5 - this.spot.y * 0.5) * innerHeight - y;
+      const d = Math.max(Math.abs(dx), Math.abs(dy) * 0.45); // They're tall
+      if (d < best) { best = d; hit = i; }
+    });
+    if (hit >= 0) this.quests.strike(hit);
+    return hit >= 0;
+  }
+
+  /** Where the goal sits on screen, in 0..1. Pinned to the side it's on when out of view. */
+  private goalMark(goal: { x: number; z: number; y?: number }, dist: number): { x: number; y: number; side: number } | null {
+    if (dist < 7 || this.ui.screen !== 'play' || this.chimeView()) return null;
+    const cam = this.rig.camera;
+    cam.updateMatrixWorld();
+    this.spot.set(goal.x, (goal.y ?? heightAt(goal.x, goal.z)) + 3.4, goal.z).applyMatrix4(cam.matrixWorldInverse);
+    const behind = this.spot.z > -0.5;
+    const right = this.spot.x > 0 ? 1 : -1;
+    this.spot.applyMatrix4(cam.projectionMatrix);
+    // Held sideways, the hearts and the stick fill the left edge, so the marker stays inside them.
+    const wide = cam.aspect > 1;
+    if (behind || this.spot.x > 0.84 || this.spot.x < (wide ? -0.44 : -0.84)) return { x: 0.5 + right * (wide && right < 0 ? 0.22 : 0.42), y: wide ? 0.5 : 0.56, side: right };
+    return { x: 0.5 + this.spot.x / 2, y: Math.max(0.32, Math.min(0.6, 0.5 - this.spot.y / 2)), side: 0 };
   }
 
   get stats(): { calls: number; triangles: number; textures: number; geometries: number } {

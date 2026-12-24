@@ -2,7 +2,7 @@
 export type ChimeEvent = { kind: 'play'; note: number } | { kind: 'your-turn' } | { kind: 'right'; note: number } | { kind: 'wrong'; note: number } | { kind: 'round' } | { kind: 'won' };
 
 export const TUNES: readonly number[][] = [[0, 1, 2], [2, 1, 3, 0], [0, 2, 1, 3, 2]];
-const GAP = 0.62;
+const GAP = 0.8;
 
 export class ChimeGame {
   state: 'idle' | 'listen' | 'repeat' | 'won' = 'idle';
