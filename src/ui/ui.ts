@@ -2,7 +2,8 @@ import type { Input } from '../core/input';
 import { LANTERNS, type Save } from '../core/save';
 import type { Settings } from '../core/settings';
 import { teamFor, type Objective, type Person, type StoryAction, type Talk } from '../data/story';
-import { NOTES, RUNS, bestOf, medalFor } from '../data/extras';
+import { NOTES, RUNS, bestOf, isOpen, medalFor } from '../data/extras';
+import { FISH, SEEDS } from '../data/outdoors';
 import { COCOA, NUGGETS, PLACES, PLACE_LIST } from '../world/geography';
 import { wrapAngle } from '../render/camera';
 import { drawMap } from './map';
@@ -51,6 +52,7 @@ export class UI {
           <div class="stick" id="stick"><i></i></div>
           <button class="act" id="t-jump" style="right:22px;bottom:30px;width:82px;height:82px">Jump</button>
           <button class="act" id="t-sled" style="right:114px;bottom:26px">Sled</button>
+          <button class="act" id="t-ski" style="right:104px;bottom:100px" hidden>Skis</button>
           <button class="act" id="t-throw" style="right:28px;bottom:126px">Throw</button>
         </div>
       </div>
@@ -123,6 +125,7 @@ export class UI {
     jump.addEventListener('pointerdown', () => { this.input.press('Jump'); this.input.touchJump = true; });
     for (const t of ['pointerup', 'pointercancel', 'pointerleave']) jump.addEventListener(t, () => { this.input.touchJump = false; });
     el(this.root, '#t-sled').addEventListener('pointerdown', () => this.input.press('Sled'));
+    el(this.root, '#t-ski').addEventListener('pointerdown', () => this.input.press('Ski'));
     el(this.root, '#t-throw').addEventListener('pointerdown', () => this.input.press('Throw'));
   }
 
@@ -202,12 +205,12 @@ export class UI {
     el(this.root, '#m-goal').textContent = `${goal.text}. It’s circled in red.`;
     const dogs = teamFor(save);
     el(this.root, '#m-team').innerHTML = dogs.length ? dogs.map((d) => `<p><b>${d.name}</b>${d.line}</p>`).join('') : '<p>No dogs yet. Talk to Birdie.</p>';
-    el(this.root, '#m-found').textContent = `${save.lit.length} of 4 lanterns, ${save.cocoa.length} of ${COCOA.length} cocoa, ${save.nuggets.length} of ${NUGGETS.length} nuggets, ${save.places.length} of ${PLACE_LIST.length} places.`;
+    el(this.root, '#m-found').textContent = `${save.lit.length} of 4 lanterns, ${save.cocoa.length} of ${COCOA.length} cocoa, ${save.nuggets.length} of ${NUGGETS.length} nuggets, ${save.places.length} of ${PLACE_LIST.length} places, ${save.seeds.length} of ${SEEDS.length} seed packets, ${save.fish.length} of ${FISH.length} kinds of fish${save.bigFish ? ` (biggest ${save.bigFish} inches)` : ''}.`;
     el(this.root, '#m-runs').innerHTML = RUNS.map((r) => {
       const best = bestOf(save, r.id);
       const medal = medalFor(r, best);
-      const open = save.lit.includes(r.needs);
-      return `<li class="${medal ?? ''}"><b>${r.name}</b>${medal ? `<i>${medal}, ${best!.toFixed(1)} s</i>` : ''}<span>${!open ? `Light the ${PLACES[r.needs].name} lantern first.` : medal === 'gold' ? '' : `${r.where} Gold is ${r.gold} s.`}</span></li>`;
+      const open = isOpen(save, r);
+      return `<li class="${medal ?? ''}"><b>${r.name}</b>${medal ? `<i>${medal}, ${best!.toFixed(1)} s</i>` : ''}<span>${!open ? r.needs ? `Light the ${PLACES[r.needs].name} lantern first.` : r.by === 'ski' ? 'Borrow skis from Juniper at Birch Hill first.' : 'Talk to Birdie first.' : medal === 'gold' ? '' : `${r.where} Gold is ${r.gold} s.`}</span></li>`;
     }).join('');
     el(this.root, '#m-notes').innerHTML = NOTES.map((n) => {
       const got = save.notes.includes(n.id);
@@ -308,7 +311,7 @@ export class UI {
 
   hud(dt: number, d: {
     place: string; temp: number; act: string; goal: Objective; dist: number; busy: string | null; camYaw: number; goalYaw: number;
-    warmth: number; maxWarmth: number; speed: number; sledding: boolean; lit: number; prompt: string | null;
+    warmth: number; maxWarmth: number; speed: number; sledding: boolean; skis: boolean; lit: number; prompt: string | null;
     mark: { x: number; y: number; side: number } | null;
   }): void {
     const mark = el(this.root, '#mark');
@@ -327,6 +330,7 @@ export class UI {
     this.text('#goal', d.goal.text);
     this.text('#far', d.dist > 9 ? `${Math.round(d.dist / 5) * 5} m` : 'Right here');
     this.text('#ride', d.sledding ? `${Math.round(d.speed * 1.35)} mph` : '');
+    el(this.root, '#t-ski').hidden = !d.skis;
     const busy = el(this.root, '#busy');
     busy.hidden = !d.busy;
     if (d.busy) this.text('#busy', d.busy);

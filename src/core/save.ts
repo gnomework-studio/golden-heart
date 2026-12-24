@@ -29,12 +29,20 @@ export interface Save {
   notes: string[];
   /** Best time in seconds for each timed run. */
   best: Partial<Record<TrialId, number>>;
+  /** Juniper has lent you a pair of skis. */
+  skis: boolean;
+  /** Opal has asked for her seeds. */
+  garden: boolean;
+  seeds: number[];
+  fish: string[];
+  bigFish: number;
 }
 
 export const freshSave = (): Save => ({
   version: 1, x: PLACES.plaza.x + 1, z: PLACES.plaza.z + 14, seconds: 0, hasLantern: false,
   met: [], places: [], started: [], ready: [], lit: [], bells: [], nuggets: [], cocoa: [],
   soaked: false, mailBest: null, finale: false, notes: [], best: {},
+  skis: false, garden: false, seeds: [], fish: [], bigFish: 0,
 });
 
 /** Accepts anything that was in storage and returns something safe to play. */
@@ -66,6 +74,11 @@ export function reviveSave(raw: unknown): Save {
     soaked: o.soaked === true,
     mailBest: typeof o.mailBest === 'number' && o.mailBest > 0 ? o.mailBest : null,
     notes: list(o.notes, isStr),
+    skis: o.skis === true,
+    garden: o.garden === true,
+    seeds: list(o.seeds, upTo(5)),
+    fish: list(o.fish, isStr),
+    bigFish: Math.max(0, num(o.bigFish, 0)),
     best: Object.fromEntries(TRIAL_SPOTS.flatMap(({ id }) => {
       const t = (o.best as Record<string, unknown> | undefined)?.[id];
       return typeof t === 'number' && Number.isFinite(t) && t > 0 ? [[id, t]] : [];

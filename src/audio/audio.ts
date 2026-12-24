@@ -128,12 +128,12 @@ export class Audio {
   }
 
   /** Called every frame: keeps a little music queued ahead and follows the sled with wind. */
-  update(dt: number, speed: number, sledding: boolean, height: number): void {
+  update(dt: number, speed: number, sledding: boolean, height: number, dogs = sledding): void {
     const c = this.ctx;
     if (!c || c.state !== 'running') return;
     this.wind.gain.setTargetAtTime(this.sfxVolume * (0.02 + Math.max(0, height - 12) * 0.0022 + (sledding ? speed * 0.003 : 0)), c.currentTime, 0.3);
     this.hiss.gain.setTargetAtTime(sledding ? this.sfxVolume * Math.min(0.055, speed * 0.0032) : 0, c.currentTime, 0.08);
-    if (sledding && speed > 9 && (this.bark -= dt) < 0) {
+    if (dogs && speed > 9 && (this.bark -= dt) < 0) {
       this.bark = 5 + Math.random() * 9;
       this.play('bark', 0.9 + Math.random() * 0.4);
     }

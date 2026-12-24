@@ -85,16 +85,16 @@ describe('timed runs', () => {
     const p = new Player();
     const spot = TRIAL_SPOTS.find((t) => t.id === id)!;
     const [gx, gz] = spot.gates[0];
-    if (run.sled) p.place(spot.post[0], spot.post[1], Math.atan2(gx - spot.post[0], gz - spot.post[1]));
+    if ((run.by === 'sled')) p.place(spot.post[0], spot.post[1], Math.atan2(gx - spot.post[0], gz - spot.post[1]));
     else { p.place(52.4, -150, Math.PI / 2); p.pos.y = p.prev.y = PIPE_TOP; }
-    p.sledding = run.sled;
+    p.sledding = (run.by === 'sled');
     w.trials.start(id);
     p.rails = !w.trials.noRails;
     for (let t = 0; t < 60 * 100 && w.trials.going; t++) {
       const [x, z] = spot.gates[w.trials.going.gate];
       const dx = x - p.pos.x;
       const dz = z - p.pos.z;
-      if (run.sled) {
+      if ((run.by === 'sled')) {
         const a = Math.max(-1.6, Math.min(1.6, wrapAngle(Math.atan2(dx, dz) - p.yaw) * 2));
         p.step(DT, input({ moveX: -Math.sin(a) * throttle, moveZ: -Math.cos(a) * throttle }), sledView(p), false, col, 5, true);
       } else {
@@ -134,6 +134,7 @@ describe('timed runs', () => {
   it('stays shut until its lantern is lit', () => {
     const w = make();
     w.save.lit = [];
+    w.save.hasLantern = false;
     for (const t of TRIAL_SPOTS) expect(w.trials.open(t.id)).toBe(false);
   });
 });

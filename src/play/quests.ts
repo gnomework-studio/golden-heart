@@ -5,7 +5,7 @@ import { DOGS, objectiveFor, type Objective } from '../data/story';
 import { makeRaven } from '../art/creatures';
 import type { Interactable, LanternId } from '../types';
 import { NOTES, runInfo, verdict } from '../data/extras';
-import { COCOA, HAUNTS, LADDERS, NUGGETS, PIPE_TOP, heightAt, type AnimalId } from '../world/geography';
+import { COCOA, HAUNTS, LADDERS, NUGGETS, PIPE_TOP, PLACE_LIST, heightAt, type AnimalId } from '../world/geography';
 import { makePickup, type Landmarks, type Spot } from '../world/landmarks';
 import type { Particles } from '../render/effects';
 import { ChimeGame, type ChimeEvent } from './chimes';
@@ -85,13 +85,18 @@ export class Quests {
       ({ ...goal, ...spots.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a)) });
     if (this.save.finale) {
       // The story's done, so lead on to whatever is still out there.
+      const places = PLACE_LIST.filter((p) => !this.save.places.includes(p.id));
+      if (places.length) {
+        const next = nearest(places.map((p) => ({ x: p.x, z: p.z })));
+        return { ...next, text: `Visit ${places.find((p) => p.x === next.x && p.z === next.z)!.name}` };
+      }
       const left = [
         ...COCOA.filter((c) => !this.save.cocoa.includes(c.id)),
         ...(Object.keys(HAUNTS) as AnimalId[]).filter((id) => !this.save.notes.includes(id)).map((id) => HAUNTS[id]),
         ...(this.save.notes.includes('moose') ? [] : [{ x: -88, z: -118 }]),
       ];
       if (!left.length) return { ...goal, text: 'You’ve found everything. The night is yours' };
-      return { ...nearest(left.map((s) => ({ x: s.x, z: s.z }))), text: `Explore. Cocoa ${this.save.cocoa.length} of ${COCOA.length}, field notes ${this.save.notes.length} of ${NOTES.length}` };
+      return { ...nearest(left.map(({ x: lx, z: lz }) => ({ x: lx, z: lz }))), text: `Explore. Cocoa ${this.save.cocoa.length} of ${COCOA.length}, field notes ${this.save.notes.length} of ${NOTES.length}` };
     }
     // Point at the thing itself, not just the neighbourhood.
     if (goal.place === 'dredge' && started.includes('dredge') && !ready.includes('dredge')) {

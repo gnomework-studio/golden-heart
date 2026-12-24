@@ -2,7 +2,7 @@
 
 A cozy 3D game set in Fairbanks, Alaska on the winter solstice. Ice fog has settled over the valley. Borrow a sled and a lead dog, relight four Heart Lanterns, and bring back the aurora. Each lantern lifts the fog a little, adds a dog to your team and adds a layer to the music.
 
-Between the landmarks there are seven animals to creep up on and sketch, and four timed runs with medals and a ghost of your best.
+Away from the story there's skiing on Birch Hill, a snow maze at the botanical garden, ice fishing on Chena Lake, and a climb and glide at Angel Rocks. Between the landmarks there are seven animals to creep up on and sketch, and six timed runs with medals and a ghost of your best.
 
 **Play it: https://gnomework-studio.github.io/golden-heart/**
 
@@ -25,6 +25,7 @@ npm run build:single  # one self-contained page in dist-single/
 | Move | WASD or arrows | Left stick |
 | Jump, glide, sprint the team | Space | Jump button |
 | Ride or call the sled | Shift | Sled button |
+| Skis on or off | R | Skis button |
 | Throw a snowball | F | Throw button |
 | Talk, ring, light | E | On-screen prompt |
 | Map | M | Map button |
@@ -41,6 +42,7 @@ The web version installs as an app and plays offline after the first visit. On A
 | Buildings and signs | `src/world/landmarks.ts` |
 | People, dogs, dialogue, objectives | `src/data/story.ts` |
 | Field notes, timed runs and medal times | `src/data/extras.ts` |
+| Fishing and the snow maze | `src/play/fishing.ts`, `src/play/adventures.ts`, `src/world/maze.ts` |
 | Animals, timed run rules | `src/play/wildlife.ts`, `src/play/trials.ts` |
 | Quest rules | `src/play/quests.ts` |
 | Walking and sledding feel | `src/play/player.ts` |

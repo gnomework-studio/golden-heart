@@ -16,4 +16,4 @@ export function buildWorld() {
   return { col, marks, trees };
 }
 
-export const input = (p: Partial<InputFrame> = {}): InputFrame => ({ moveX: 0, moveZ: 0, jumpHeld: false, jump: false, act: false, sled: false, throwBall: false, brake: false, ...p });
+export const input = (p: Partial<InputFrame> = {}): InputFrame => ({ moveX: 0, moveZ: 0, jumpHeld: false, jump: false, act: false, sled: false, ski: false, throwBall: false, brake: false, ...p });

@@ -2,7 +2,7 @@ import type { Place, PlaceId, Surface } from '../types';
 
 /**
  * The Tanana Valley, squeezed into a playable square. +x is east and +z is south, and every
- * landmark sits in its true compass direction from downtown.
+ * landmark sits in roughly its true compass direction from downtown.
  *
  * Pure functions only: physics, rendering, the paper map and the tests all read this one source.
  */
@@ -20,6 +20,10 @@ export const PLACES: Record<PlaceId, Place> = {
   northpole: { id: 'northpole', name: 'North Pole', blurb: 'The town. Yes, really', x: 150, z: 150, r: 32, h: 2.5 },
   hotsprings: { id: 'hotsprings', name: 'Chena Hot Springs', blurb: '106 degrees above, 40 below', x: 218, z: -70, r: 24, h: 6 },
   dome: { id: 'dome', name: 'Murphy Dome', blurb: 'Above the ice fog, above the trees', x: -180, z: -150, r: 15, h: 40 },
+  birchhill: { id: 'birchhill', name: 'Birch Hill', blurb: 'Ski trails through the birches', x: 96, z: -50, r: 14, h: 4.5 },
+  garden: { id: 'garden', name: 'Georgeson Botanical Garden', blurb: 'Asleep under the snow, mostly', x: -72, z: -66, r: 21, h: 3.5 },
+  lake: { id: 'lake', name: 'Chena Lake', blurb: 'Two feet of ice and plenty of fish', x: 80, z: 200, r: 27, h: 1 },
+  angel: { id: 'angel', name: 'Angel Rocks', blurb: 'Granite towers, and a long way down', x: 205, z: -176, r: 17, h: 17 },
 };
 export const PLACE_LIST = Object.values(PLACES);
 
@@ -37,6 +41,13 @@ export const TRAILS: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
   [[0, 48], [30, 53], [56, 86], [100, 124], [150, 150]],
   [[150, 150], [204, 92], [228, 12], [218, -70]],
   [[-125, 62], [-134, 8], [-142, -64], [-180, -150]],
+  [[50, -66], [74, -58], [96, -50]],
+  // Birch Hill's ski loop: up the back, down the front.
+  [[96, -50], [102, -78], [122, -94], [144, -84], [140, -64], [162, -50], [146, -32], [120, -34], [96, -50]],
+  [[-30, -88], [-54, -80], [-60, -72]],
+  [[27, 53], [24, 84], [32, 130], [56, 170], [76, 192]],
+  [[80, 200], [112, 184], [150, 150]],
+  [[150, -118], [180, -146], [198, -168]],
   // The mail trail: leaves the river ice and heads back to North Pole.
   [[118, 14], [124, 60], [114, 100], [100, 124]],
 ];
@@ -81,6 +92,9 @@ export function heightAt(x: number, z: number): number {
   const domeD = Math.hypot(x - dome.x, z - dome.z);
   h += 38 * Math.exp(-((domeD / 62) ** 2));
 
+  h += 27 * Math.exp(-((Math.hypot(x - 140, z + 64) / 36) ** 2)); // Birch Hill
+  h += 13 * Math.exp(-((Math.hypot(x - 207, z + 181) / 42) ** 2)); // Angel Rocks
+
   // Birch hills ring the valley and quietly mark the edge of the world.
   const edge = Math.max(Math.abs(x), Math.abs(z)) / HALF;
   h += smooth(0.86, 1, edge) * 24;
@@ -95,11 +109,14 @@ export function heightAt(x: number, z: number): number {
   return h;
 }
 
+export const LAKE = { x: PLACES.lake.x, z: PLACES.lake.z, r: 19 };
+export const FISH_HOLES: ReadonlyArray<readonly [number, number]> = [[71, 205], [83, 212], [91, 202]];
 const POND = { x: PLACES.icepark.x + 2, z: PLACES.icepark.z - 2, r: 13 };
 
 export function surfaceAt(x: number, z: number): Surface {
   if (riverDistance(x, z) < 11.5) return 'ice';
   if (Math.hypot(x - POND.x, z - POND.z) < POND.r) return 'ice';
+  if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r) return 'ice';
   const p = PLACES.plaza;
   if (Math.hypot(x - p.x, z - p.z) < 14) return 'trail';
   return trailDistance(x, z) < 3.2 ? 'trail' : 'snow';
@@ -218,16 +235,17 @@ export const COCOA: ReadonlyArray<{ id: string; x: number; z: number; y?: number
   { id: 'dome', x: -192, z: -152 },
 ];
 
-export type TrialId = 'river' | 'dome' | 'pipe';
+export type TrialId = 'river' | 'dome' | 'pipe' | 'ski' | 'glide';
 export interface TrialSpot {
   id: TrialId;
   /** Where the timing post stands. */
   post: readonly [number, number];
   /** Which way its sign faces: toward whoever is walking up. */
   face: number;
-  gates: ReadonlyArray<readonly [number, number]>;
-  /** Gates up on the pipe rather than on the ground. */
-  y?: number;
+  /** [x, z, height if it isn't on the ground] */
+  gates: ReadonlyArray<readonly [number, number, number?]>;
+  /** Height of the post, if it isn't on the ground. */
+  postY?: number;
 }
 export const TRIAL_SPOTS: readonly TrialSpot[] = [
   {
@@ -236,7 +254,13 @@ export const TRIAL_SPOTS: readonly TrialSpot[] = [
     gates: [-8, -50, -74, -98, -122, -146, -170, -194, -218, -240].map((x, i, all) => [x, riverZ(x) + (i === 0 || i === all.length - 1 ? 0 : i % 2 ? 5 : -5)] as const),
   },
   { id: 'dome', post: [-168, -139], face: -2.3, gates: [[-172, -131], [-162, -109], [-152, -87], [-142, -64], [-139, -37], [-136, -10], [-131, 16], [-112, 36], [-92, 54], [-70, 64], [-50, 60], [-28, 54]] },
-  { id: 'pipe', post: [40, -146], face: 0.7, y: PIPE_TOP, gates: [[54, -150], [70, -150], [75, -156], [89, -156], [95, -156], [105, -156], [111, -150], [117.5, -150], [124.5, -150], [140, -150]] },
+  { id: 'pipe', post: [40, -146], face: 0.7, gates: ([[54, -150], [70, -150], [75, -156], [89, -156], [95, -156], [105, -156], [111, -150], [117.5, -150], [124.5, -150], [140, -150]] as const).map(([x, z]) => [x, z, PIPE_TOP] as const) },
+  { id: 'ski', post: [89, -62], face: 0.5, gates: [[99, -64], [102, -78], [122, -94], [144, -84], [140, -64], [162, -50], [146, -32], [120, -34], [99, -48]] },
+  {
+    // Off the top of Angel Rocks and down over the trail. The last gate is where to land.
+    id: 'glide', post: [207.5, -183.5], postY: PLACES.angel.h + 15, face: 2.4,
+    gates: [16, 32, 48, 64, 90].map((s, i, all) => [209 - s * 0.678, -182 + s * 0.735, i === all.length - 1 ? undefined : 34.4 - (s - 6) * 0.29] as const),
+  },
 ];
 
 export type AnimalId = 'hare' | 'fox' | 'owl' | 'ptarmigan' | 'caribou' | 'lynx';

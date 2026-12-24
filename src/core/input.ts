@@ -78,7 +78,7 @@ export class Input {
     canvas.addEventListener('pointercancel', end);
   }
 
-  press(action: 'Jump' | 'Act' | 'Sled' | 'Throw'): void { this.pressed.add(action); }
+  press(action: 'Jump' | 'Act' | 'Sled' | 'Throw' | 'Ski'): void { this.pressed.add(action); }
 
   /** Forget queued presses, so the key that closed a menu doesn't also do something in the world. */
   flush(): void { this.pressed.clear(); }
@@ -110,6 +110,7 @@ export class Input {
     if (edge(0)) this.press('Jump');
     if (edge(2)) this.press('Act');
     if (edge(1)) this.press('Sled');
+    if (edge(3)) this.press('Ski');
     if (edge(7)) this.press('Throw');
     if (edge(8)) this.onMenu('map');
     if (edge(9)) this.onMenu('pause');
@@ -131,6 +132,7 @@ export class Input {
       jump: this.take('Space', 'Jump'),
       act: this.take('KeyE', 'Enter', 'Act'),
       sled: this.take('ShiftLeft', 'ShiftRight', 'Sled'),
+      ski: this.take('KeyR', 'Ski'),
       throwBall: this.take('KeyF', 'Throw'),
       brake: this.keys.has('KeyX') || this.touchBrake,
     };

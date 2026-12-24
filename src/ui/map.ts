@@ -1,5 +1,5 @@
 import { BOUND, HALF, PLACE_LIST, TRAILS, TRIAL_SPOTS, heightAt, riverZ } from '../world/geography';
-import { runInfo } from '../data/extras';
+import { isOpen, runInfo } from '../data/extras';
 import type { Save } from '../core/save';
 import { LANTERN_SPOT, type Objective } from '../data/story';
 
@@ -100,7 +100,7 @@ export function drawMap(canvas: HTMLCanvasElement, save: Save, x: number, z: num
   // Timing posts, once they're open
   g.font = '700 15px Figtree, sans-serif';
   for (const t of TRIAL_SPOTS) {
-    if (!save.lit.includes(runInfo(t.id).needs)) continue;
+    if (!isOpen(save, runInfo(t.id))) continue;
     const [px, py] = [at(t.post[0]), at(t.post[1])];
     g.fillStyle = '#2f6fb8';
     g.fillRect(px - 2, py - 22, 4, 24);

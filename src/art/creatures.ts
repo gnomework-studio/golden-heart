@@ -15,7 +15,7 @@ export interface GnomeLook {
   beard?: number;
   trim?: number;
 }
-export type Pose = 'walk' | 'air' | 'glide' | 'ride' | 'shiver';
+export type Pose = 'walk' | 'air' | 'glide' | 'ride' | 'ski' | 'shiver';
 
 export interface Gnome {
   root: THREE.Group;
@@ -98,9 +98,15 @@ export function makeGnome(look: GnomeLook): Gnome {
       const to = (o: THREE.Object3D, x: number) => { o.rotation.x += (x - o.rotation.x) * ease; };
       to(legL, pose === 'glide' ? 0.6 : pose === 'air' ? -0.5 : s);
       to(legR, pose === 'glide' ? 0.35 : pose === 'air' ? 0.35 : -s);
+      const push = pose === 'ski' ? -0.75 + Math.sin(time * 5) * Math.min(0.55, speed * 0.07) : 0;
+      if (pose === 'ski') {
+        to(armL, push);
+        to(armR, push);
+      } else {
       to(armL, pose === 'ride' ? -1.25 : pose === 'glide' ? -2.6 : -s * 0.6 - (lantern.visible ? 0.45 : 0));
       to(armR, swing > 0 ? -2.7 + (1 - swing) * 2.4 : pose === 'ride' ? -1.25 : pose === 'glide' ? -2.6 : s * 0.6);
-      body.rotation.x += ((pose === 'glide' ? 0.5 : pose === 'ride' ? 0.13 : moving ? 0.1 : 0) - body.rotation.x) * ease;
+      }
+      body.rotation.x += ((pose === 'glide' ? 0.5 : pose === 'ride' ? 0.13 : pose === 'ski' ? 0.24 : moving ? 0.1 : 0) - body.rotation.x) * ease;
       body.position.y = moving ? Math.abs(Math.sin(phase)) * 0.09 : 0;
       body.position.x = pose === 'shiver' ? Math.sin(time * 46) * 0.014 : 0;
       hat.rotation.x = (moving ? Math.sin(phase * 2) * 0.07 : Math.sin(time * 1.7) * 0.03) - Math.min(0.3, speed * 0.014);
@@ -176,6 +182,16 @@ export function makeDog(look: DogLook): Dog {
       tail.rotation.z = Math.sin(time * (speed < 0.5 ? 9 : 5) + phase) * (speed < 0.5 ? 0.4 : 0.12);
     },
   };
+}
+
+/** Skis and poles, worn by whoever they're added to. */
+export function makeSkis(): THREE.Group {
+  const k = new Kit();
+  for (const s of [-1, 1]) {
+    k.box(0.13, 0.04, 1.9, 0xe0a13c, s * 0.17, 0.0, 0.1).box(0.13, 0.04, 0.3, 0xe0a13c, s * 0.17, 0.08, 1.12, { rx: -0.55 });
+    k.bar(s * 0.52, 0.78, 0.36, s * 0.6, 0.02, -0.25, 0.02, 0x3a3348).cyl(0.07, 0.07, 0.02, 0xd5382f, s * 0.6, 0.08, -0.22);
+  }
+  return k.build();
 }
 
 export function makeSled(): THREE.Group {

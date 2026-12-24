@@ -3,7 +3,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { makeDog, makeGnome, makeMoose, type Dog, type Gnome, type Pose } from '../art/creatures';
+import { makeDog, makeGnome, makeMoose, makeSkis, type Dog, type Gnome, type Pose } from '../art/creatures';
 import { Kit } from '../art/kit';
 import { Audio } from '../audio/audio';
 import { DOGS, LANTERN_SPOT, PEOPLE, talkTo, teamFor, type StoryAction, type Objective } from '../data/story';
@@ -18,19 +18,22 @@ import { makeForest, makeTerrain } from '../render/landscape';
 import type { InputFrame, Interactable } from '../types';
 import { UI, type Screen } from '../ui/ui';
 import { Collision } from '../world/collision';
-import { BRIDGE, LADDERS, PIPE_TOP, PLACES, heightAt, nearestPlace, plantForest, temperatureAt } from '../world/geography';
+import { BRIDGE, LADDERS, PIPE_TOP, PLACE_LIST, PLACES, heightAt, nearestPlace, plantForest, temperatureAt } from '../world/geography';
 import { buildLandmarks, type Landmarks } from '../world/landmarks';
 import { Bus } from './bus';
 import { Input } from './input';
 import { SAVE_KEY, SETTINGS_KEY, freshSave, reviveSave, storage } from './save';
+import { FISH } from '../data/outdoors';
 import { Trials } from '../play/trials';
 import { Wildlife } from '../play/wildlife';
-import { allGold, allNotes } from '../data/extras';
+import { goldRush, allNotes } from '../data/extras';
+import { Adventures } from '../play/adventures';
+import { inMaze } from '../world/maze';
 import { onPipe } from '../play/pipe';
 import { loadSettings, type Settings } from './settings';
 
 const STEP = 1 / 60;
-const IDLE: InputFrame = { moveX: 0, moveZ: 0, jumpHeld: false, jump: false, act: false, sled: false, throwBall: false, brake: false };
+const IDLE: InputFrame = { moveX: 0, moveZ: 0, jumpHeld: false, jump: false, act: false, sled: false, ski: false, throwBall: false, brake: false };
 const FIREWORKS = [0xffc45c, 0xff7a7a, 0x7fe8c0, 0x9cb8ff, 0xf5a0e0];
 
 export class Game {
@@ -38,6 +41,9 @@ export class Game {
   readonly quests: Quests;
   readonly trials: Trials;
   readonly wildlife: Wildlife;
+  readonly adventures: Adventures;
+  private readonly skis = makeSkis();
+  private readonly hatFlower = new Kit().ball(0.09, 0xf07fae, 0.17, 1.36, 0.16, { finish: 'glow' }).ball(0.05, 0xffe9a8, 0.19, 1.37, 0.22, { finish: 'glow' }).build(false);
   readonly ui: UI;
   readonly input: Input;
   readonly rig = new CameraRig();
@@ -103,11 +109,12 @@ export class Game {
     const save = () => this.quests.save;
     this.trials = new Trials(save, this.bus, this.fx, () => { this.quests.cancelMail(); this.quests.chimeGame.stop(); });
     this.wildlife = new Wildlife(save, this.bus, this.fx);
-    this.scene.add(this.trials.group, this.wildlife.group);
+    this.adventures = new Adventures(save, this.bus, this.fx);
+    this.scene.add(this.trials.group, this.wildlife.group, this.adventures.group);
 
     this.hero = makeGnome({ parka: 0xc4453d, hat: 0x2f7f86, trim: 0xf3e6d2 });
     this.frostHair = this.buildFrostHair();
-    this.hero.root.add(this.frostHair);
+    this.hero.root.add(this.frostHair, this.skis, this.hatFlower);
     this.scene.add(this.hero.root);
 
     for (const p of PEOPLE) {
@@ -147,6 +154,7 @@ export class Game {
       })),
       ...this.quests.interactables,
       ...this.trials.interactables,
+      ...this.adventures.interactables,
       ...this.wildlife.animals.map((a) => a.door),
     );
 
@@ -212,7 +220,7 @@ export class Game {
     // A save made mid-jump or inside a wall shouldn't trap anyone.
     const spot = this.col.resolve(s.x, heightAt(s.x, s.z), s.z, 0.5, 1.3);
     this.player.place(spot.x, spot.z, Math.PI);
-    this.player.sledding = false;
+    this.player.sledding = this.player.skiing = false;
     if (home) this.team.park(PLACES.plaza.x - 9, PLACES.plaza.z + 13, Math.PI - 0.5);
     else this.team.park(spot.x + 3, spot.z + 1, Math.PI);
     this.syncFromSave();
@@ -227,6 +235,7 @@ export class Game {
       this.quests.save = freshSave();
       this.quests.cancelMail();
       this.trials.forget();
+      this.adventures.reset();
       this.quests.chimeGame.stop();
       this.quests.sync();
       this.spawn(true);
@@ -237,11 +246,13 @@ export class Game {
     this.ui.show('play');
     const s = this.quests.save;
     this.ui.banner(s.hasLantern ? 'Welcome back' : 'December 21', s.hasLantern ? this.quests.objective(this.player.pos.x, this.player.pos.z).text : 'Three hours and forty-one minutes of daylight. Use them well.');
+    const unseen = PLACE_LIST.filter((p) => ['birchhill', 'garden', 'lake', 'angel'].includes(p.id) && !s.places.includes(p.id));
+    if (s.hasLantern && unseen.length) this.ui.toast(`On the map to explore: ${unseen.map((p) => p.name).join(', ')}`);
   }
 
   private get goal(): Objective {
     const p = this.player.pos;
-    return this.trials.objective ?? this.quests.objective(p.x, p.z, p.y);
+    return this.trials.objective ?? (this.quests.mail ? null : this.adventures.objective(p.x, p.z)) ?? this.quests.objective(p.x, p.z, p.y);
   }
 
   private readonly blocked = (x: number, y: number, z: number) => this.col.blocksView(x, y, z);
@@ -251,9 +262,11 @@ export class Game {
     this.hero.lantern.visible = s.hasLantern;
     this.frostHair.visible = s.soaked;
     this.trials.sync();
+    this.adventures.sync();
+    this.hatFlower.visible = this.adventures.seedsDone;
     this.lanternLight.color.setHex(allNotes(s) ? 0x6dffc0 : 0xffb45e);
-    this.goldDust = allGold(s);
-    this.player.maxWarmth = 100 + s.cocoa.length * 10 + (s.soaked ? 20 : 0);
+    this.goldDust = goldRush(s);
+    this.player.maxWarmth = 100 + s.cocoa.length * 10 + (s.soaked ? 20 : 0) + (s.fish.length === FISH.length ? 10 : 0);
     this.team.hitch(teamFor(s));
     for (const d of this.strays) d.dog.root.visible = !s.lit.includes(d.from as never);
     this.sky.setAct(this.quests.act);
@@ -277,6 +290,15 @@ export class Game {
       this.ui.banner('Tok is ready to run', 'Press Shift to ride. Creamer’s Field is over the bridge and north.');
     } else this.trials.stop();
     if (a === 'give-lantern') return;
+    if (a === 'take-skis') {
+      s.skis = true;
+      this.syncFromSave();
+      this.persist();
+      this.audio.play('success');
+      this.ui.banner('Skis on loan', 'Press R to step in and out of them. The loop starts right here, up the back of the hill.');
+      return;
+    }
+    if (a === 'start-garden') return this.adventures.startGarden();
     if (a === 'run-mail') this.quests.start('northpole');
     else this.quests.start(a.replace('start-', '') as 'creamers' | 'icepark' | 'dredge');
   }
@@ -370,7 +392,7 @@ export class Game {
     const warm = bathing || this.marks.fires.some((f) => Math.hypot(f.x - p.pos.x, f.z - p.pos.z) < 5.5)
       || s.lit.some((id) => Math.hypot(this.marks.lanterns[id].x - p.pos.x, this.marks.lanterns[id].z - p.pos.z) < 6);
     p.rails = !this.trials.noRails;
-    const ev = p.step(STEP, input, p.sledding ? sledView(p) : this.rig.yaw, !free, this.col, this.team.size, warm);
+    const ev = p.step(STEP, input, p.riding ? sledView(p) : this.rig.yaw, !free, this.col, this.team.size, warm);
 
     if (ev.jumped) { this.hero.squash(1.25); this.audio.play('jump'); }
     if (ev.landed > 3) {
@@ -387,10 +409,11 @@ export class Game {
     }
     if (ev.step) this.audio.play(p.surface === 'ice' ? 'ice' : p.surface === 'wood' ? 'wood' : 'step', 0.9 + Math.random() * 0.2);
     if (ev.track) this.leaveTracks();
-    if (p.sledding && p.grounded && p.speed > 7) this.fx.snowSpray(p.pos.x - Math.sin(p.yaw), p.pos.y, p.pos.z - Math.cos(p.yaw), p.yaw, Math.min(2.6, p.speed * 0.07 + Math.abs(p.steer) * 1.4));
+    if (p.riding && p.grounded && p.speed > 7) this.fx.snowSpray(p.pos.x - Math.sin(p.yaw), p.pos.y, p.pos.z - Math.cos(p.yaw), p.yaw, Math.min(2.6, p.speed * 0.07 + Math.abs(p.steer) * 1.4));
 
     if (this.goldDust && p.sledding && p.speed > 7 && Math.random() < 0.12) this.fx.sparkle(p.pos.x - Math.sin(p.yaw), p.pos.y + 0.3, p.pos.z - Math.cos(p.yaw), 0xffcf4a, 2, 0.4);
     this.updateSled(input);
+    this.updateSkis(input, bathing);
     if (free && input.throwBall && !p.sledding && this.balls.cooldown <= 0) {
       p.yaw = this.balls.throw(p.pos, p.yaw, this.quests.targets);
       this.hero.throwArm();
@@ -400,6 +423,7 @@ export class Game {
     this.quests.update(STEP, this.time, p);
     this.trials.update(STEP, p);
     this.wildlife.update(STEP, p, this.col);
+    this.adventures.update(STEP, p);
     this.updateMoose();
 
     if (bathing && !s.soaked) {
@@ -441,8 +465,8 @@ export class Game {
     const p = this.player;
     const cx = Math.cos(p.yaw);
     const sz = -Math.sin(p.yaw);
-    for (const o of p.sledding ? [-0.36, 0.36] : [((this.saveTimer * 97) & 1) ? 0.15 : -0.15]) {
-      this.tracks.stamp(p.pos.x + cx * o, p.pos.z + sz * o, p.yaw, p.sledding ? 0.12 : 0.2, p.sledding ? 0.95 : 0.36);
+    for (const o of p.sledding ? [-0.36, 0.36] : p.skiing ? [-0.17, 0.17] : [((this.saveTimer * 97) & 1) ? 0.15 : -0.15]) {
+      this.tracks.stamp(p.pos.x + cx * o, p.pos.z + sz * o, p.yaw, p.sledding ? 0.12 : p.skiing ? 0.09 : 0.2, p.riding ? 0.95 : 0.36);
     }
   }
 
@@ -469,9 +493,26 @@ export class Game {
     if (this.team.coming && !p.sledding && this.team.comeTo(STEP, p.pos) && p.grounded && p.surface !== 'wood') this.mount();
   }
 
+  private updateSkis(input: InputFrame, bathing: boolean): void {
+    const p = this.player;
+    const offBridge = Math.abs(p.pos.x - BRIDGE.x) > BRIDGE.halfWidth + 1 || p.pos.z < BRIDGE.minZ - 2 || p.pos.z > BRIDGE.maxZ + 2;
+    const nowhere = bathing || (p.surface === 'wood' && offBridge) || inMaze(p.pos.x, p.pos.z);
+    if (p.skiing && nowhere) p.skiing = false; // Not on steps, rocks or pipes, and not in the pool
+    if (!input.ski) return;
+    if (!this.quests.save.skis) this.ui.toast('No skis yet. Juniper lends them out at Birch Hill');
+    else if (nowhere) this.ui.toast('Not much room for skis here');
+    else {
+      if (p.sledding) this.dismount();
+      p.skiing = !p.skiing;
+      p.steer = 0;
+      this.audio.play('step');
+    }
+  }
+
   private mount(): void {
     const p = this.player;
     p.sledding = true;
+    p.skiing = false;
     this.team.coming = false;
     p.boost = 0;
     this.audio.play('bark');
@@ -568,7 +609,7 @@ export class Game {
       this.rig.pose(new THREE.Vector3(c.x + Math.sin(a) * 25, c.h + 6.2, c.z + Math.cos(a) * 25), new THREE.Vector3(c.x - 5, c.h + 5, c.z - 4), 52);
     } else {
       if (screen === 'play') this.rig.orbit(this.input.orbitYaw, this.input.orbitPitch);
-      this.rig.update(dt, pos, yaw, p.speed, { sledding: p.sledding, team: this.team.size, calm, blocked: this.blocked, frame: this.chimeView(),
+      this.rig.update(dt, pos, yaw, p.speed, { sledding: p.riding, team: p.skiing ? 0 : this.team.size, calm, steep: inMaze(pos.x, pos.z), blocked: this.blocked, frame: this.chimeView(),
         pipe: !p.sledding && onPipe(pos.x, pos.y, pos.z) });
     }
     this.rig.zoomBy(this.input.zoom);
@@ -578,9 +619,10 @@ export class Game {
     // The musher stands on the runners at the back of the sled.
     const back = p.sledding ? 0.95 : 0;
     this.hero.root.position.set(pos.x - Math.sin(yaw) * back, pos.y + (p.sledding ? 0.1 : 0), pos.z - Math.cos(yaw) * back);
-    this.hero.root.rotation.set(0, yaw, p.sledding ? p.steer * -0.16 : 0);
-    const pose: Pose = p.sledding ? 'ride' : p.gliding ? 'glide' : !p.grounded ? 'air' : p.cold && p.speed < 0.5 ? 'shiver' : 'walk';
+    this.hero.root.rotation.set(0, yaw, p.sledding ? p.steer * -0.16 : p.skiing ? p.steer * -0.28 : 0);
+    const pose: Pose = p.sledding ? 'ride' : p.skiing ? 'ski' : p.gliding ? 'glide' : !p.grounded ? 'air' : p.cold && p.speed < 0.5 ? 'shiver' : 'walk';
     this.hero.animate(dt, this.time, p.speed, pose);
+    this.skis.visible = p.skiing;
     if (this.team.size) {
       if (p.sledding) this.team.render(dt, this.time, pos.x, pos.y, pos.z, yaw, p.speed, p.steer);
       else this.team.render(dt, this.time, this.team.pos.x, this.team.pos.y, this.team.pos.z, this.team.yaw, this.team.pace, 0);
@@ -594,6 +636,7 @@ export class Game {
     });
     for (const d of this.strays) if (d.dog.root.visible) d.dog.animate(dt, this.time, 0);
     this.trials.render(this.time);
+    this.adventures.render(dt, this.time);
     this.wildlife.render(dt, this.time, pos.x, pos.z);
     for (const m of this.moose) {
       m.rig.root.position.set(m.x, heightAt(m.x, m.z) - 0.1, m.z);
@@ -629,13 +672,13 @@ export class Game {
     const halo = this.halos.mesh!.material.uniforms;
     halo.uLevel.value = lamps;
     halo.uFog.value = (this.scene.fog as THREE.FogExp2).density;
-    this.audio.update(dt, p.speed, p.sledding, pos.y);
+    this.audio.update(dt, p.speed, p.riding, pos.y, p.sledding);
 
     const goal = this.goal;
     this.ui.hud(dt, {
       place: nearestPlace(p.pos.x, p.pos.z)?.name ?? (p.surface === 'ice' ? 'Chena River' : 'Tanana Valley'),
-      temp: temperatureAt(p.pos.x, p.pos.z), act: this.sky.actName, goal, dist: Math.hypot(goal.x - p.pos.x, goal.z - p.pos.z), busy: this.trials.activity ?? this.quests.activity,
-      camYaw: this.rig.yaw, goalYaw: Math.atan2(goal.x - p.pos.x, goal.z - p.pos.z), warmth: p.warmth, maxWarmth: p.maxWarmth, speed: p.speed, sledding: p.sledding,
+      temp: temperatureAt(p.pos.x, p.pos.z), act: this.sky.actName, goal, dist: Math.hypot(goal.x - p.pos.x, goal.z - p.pos.z), busy: this.trials.activity ?? this.adventures.activity ?? this.quests.activity,
+      camYaw: this.rig.yaw, goalYaw: Math.atan2(goal.x - p.pos.x, goal.z - p.pos.z), warmth: p.warmth, maxWarmth: p.maxWarmth, speed: p.speed, sledding: p.riding, skis: s.skis,
       lit: s.lit.length, prompt: this.near?.label ?? null, mark: this.goalMark(goal, Math.hypot(goal.x - p.pos.x, goal.z - p.pos.z)),
     });
   }

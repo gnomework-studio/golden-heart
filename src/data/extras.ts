@@ -21,14 +21,17 @@ export const NOTES: readonly Note[] = [
 
 export type RunId = TrialId | 'mail';
 export type Medal = 'gold' | 'silver' | 'bronze';
-export interface Run { id: RunId; name: string; needs: LanternId; sled: boolean; how: string; where: string; gold: number; silver: number; limit: number }
+export interface Run { id: RunId; name: string; /** Opens when this lantern is lit. Null means it has some other key. */ needs: LanternId | null; by: 'sled' | 'ski' | 'foot' | 'glide'; how: string; where: string; gold: number; silver: number; limit: number }
 
 export const RUNS: readonly Run[] = [
-  { id: 'mail', name: 'North Pole mail run', needs: 'northpole', sled: true, how: '', where: 'Talk to Pippa.', gold: 32, silver: 45, limit: 90 },
-  { id: 'river', name: 'River slalom', needs: 'icepark', sled: true, how: 'West down the river ice, weaving gate to gate', where: 'Post at the north end of the footbridge.', gold: 28, silver: 36, limit: 80 },
-  { id: 'dome', name: 'Dome drop', needs: 'creamers', sled: true, how: 'Murphy Dome to downtown, and most of it downhill', where: 'Post on top of Murphy Dome.', gold: 21, silver: 28, limit: 70 },
-  { id: 'pipe', name: 'Pipeline dash', needs: 'dredge', sled: false, how: 'On foot, and this time nothing stops you walking off the edge', where: 'Post by the pipeline stairs.', gold: 20, silver: 28, limit: 90 },
+  { id: 'mail', name: 'North Pole mail run', needs: 'northpole', by: 'sled', how: '', where: 'Talk to Pippa.', gold: 32, silver: 45, limit: 90 },
+  { id: 'river', name: 'River slalom', needs: 'icepark', by: 'sled', how: 'West down the river ice, weaving gate to gate', where: 'Post at the north end of the footbridge.', gold: 28, silver: 36, limit: 80 },
+  { id: 'dome', name: 'Dome drop', needs: 'creamers', by: 'sled', how: 'Murphy Dome to downtown, and most of it downhill', where: 'Post on top of Murphy Dome.', gold: 21, silver: 28, limit: 70 },
+  { id: 'pipe', name: 'Pipeline dash', needs: 'dredge', by: 'foot', how: 'On foot, and this time nothing stops you walking off the edge', where: 'Post by the pipeline stairs.', gold: 20, silver: 28, limit: 90 },
+  { id: 'ski', name: 'Birch Hill loop', needs: null, by: 'ski', how: 'Up the back of the hill and down the front', where: 'Post by the ski lodge.', gold: 24, silver: 31, limit: 90 },
+  { id: 'glide', name: 'Angel glide', needs: null, by: 'glide', how: 'Jump off the top, keep holding, and float through every ring to the landing', where: 'Post on top of Angel Rocks.', gold: 12, silver: 14, limit: 40 },
 ];
+export const isOpen = (s: Save, r: Run): boolean => (r.needs ? s.lit.includes(r.needs) : r.by === 'ski' ? s.skis : s.hasLantern);
 export const runInfo = (id: RunId): Run => RUNS.find((r) => r.id === id)!;
 export const bestOf = (s: Save, id: RunId): number | null => (id === 'mail' ? s.mailBest : s.best[id] ?? null);
 
@@ -37,7 +40,8 @@ export function medalFor(run: Run, seconds: number | null): Medal | null {
   return seconds <= run.gold ? 'gold' : seconds <= run.silver ? 'silver' : 'bronze';
 }
 export const allNotes = (s: Save): boolean => NOTES.every((n) => s.notes.includes(n.id));
-export const allGold = (s: Save): boolean => RUNS.every((r) => medalFor(r, bestOf(s, r.id)) === 'gold');
+/** Four golds, on any runs, earns the gold dust. */
+export const goldRush = (s: Save): boolean => RUNS.filter((r) => medalFor(r, bestOf(s, r.id)) === 'gold').length >= 4;
 
 /** What the clock says about a finished run, and what to aim for next. */
 export function verdict(run: Run, seconds: number, improved: boolean): string {

@@ -10,7 +10,7 @@ const MAX_PITCH = 0.95;
 const BASE_FOV = 50;
 
 export interface Framing { x: number; y: number; z: number; width: number }
-export interface View { sledding: boolean; team: number; calm: boolean; blocked: Blocked; pipe: boolean; frame: Framing | null }
+export interface View { sledding: boolean; team: number; calm: boolean; blocked: Blocked; pipe: boolean; /** Look down into the snow maze. */ steep: boolean; frame: Framing | null }
 
 /**
  * Third-person follow camera. The follow behaviour is Zwergenwald's: a calm cone where small
@@ -31,6 +31,7 @@ export class CameraRig {
   private turning = 0;
   private backward = 0;
   private settle = 0;
+  private wasSteep = false;
   private shakeAmount = 0;
 
   constructor() {
@@ -140,6 +141,9 @@ export class CameraRig {
       }
     }
 
+    if (opts.steep && this.hold <= 0) this.pitch += (0.92 - this.pitch) * (1 - Math.exp(-3 * dt));
+    else if (this.wasSteep && !opts.steep) this.pitch = 0.4;
+    this.wasSteep = opts.steep;
     const wantDist = (opts.sledding ? 10.5 + opts.team * 0.9 : 10.8) * this.far * this.zoom;
     this.dist += (wantDist - this.dist) * (1 - Math.exp(-3 * dt));
 

@@ -5,7 +5,11 @@ export type PlaceId =
   | 'dredge'
   | 'northpole'
   | 'hotsprings'
-  | 'dome';
+  | 'dome'
+  | 'birchhill'
+  | 'garden'
+  | 'lake'
+  | 'angel';
 
 /** The four Heart Lanterns that have to be relit, each kept at one place. */
 export type LanternId = 'creamers' | 'icepark' | 'dredge' | 'northpole';
@@ -30,6 +34,7 @@ export interface InputFrame {
   jump: boolean;
   act: boolean;
   sled: boolean;
+  ski: boolean;
   throwBall: boolean;
   brake: boolean;
 }

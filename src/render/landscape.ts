@@ -63,7 +63,7 @@ export function makeTerrain(): THREE.Mesh {
         float dotShape = smoothstep(.5, .15, length(fract(vW.xz * 21.) - .5));
         float flash = pow(max(0., sin(grain*60. + dot(normalize(cameraPosition - vW), vec3(31.,17.,23.)))), 26.);
         float glitter = step(.95, grain) * dotShape * flash * (1.-mask.g) * smoothstep(24., 5., distance(cameraPosition, vW));`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .2, mask.g);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .72, mask.g);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(.95,.97,1.) * glitter * .9;');
   };
   const mesh = new THREE.Mesh(geo, mat);

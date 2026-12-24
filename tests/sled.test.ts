@@ -27,7 +27,7 @@ function ride(plan: Array<[seconds: number, angle: number]>, team = 3) {
       const camBefore = rig.yaw;
       const a = angle / deg;
       p.step(DT, input({ moveX: Math.sin(a), moveZ: -Math.cos(a) }), sledView(p, rig.yaw), false, col, team, true);
-      rig.update(DT, p.pos, p.yaw, p.speed, { sledding: true, team, calm: false, blocked: clear, pipe: false, frame: null });
+      rig.update(DT, p.pos, p.yaw, p.speed, { sledding: true, team, calm: false, blocked: clear, pipe: false, steep: false, frame: null });
       const wrap = (v: number) => Math.atan2(Math.sin(v), Math.cos(v));
       const d = wrap(p.yaw - before) * deg;
       total += d;

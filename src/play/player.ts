@@ -26,6 +26,7 @@ export class Player {
   prevYaw = Math.PI;
   grounded = true;
   sledding = false;
+  skiing = false;
   gliding = false;
   surface: Surface = 'trail';
   warmth = 100;
@@ -39,6 +40,8 @@ export class Player {
   private stride = 0;
   private track = 0;
 
+  /** On runners of one kind or the other: steers by heading instead of by camera. */
+  get riding(): boolean { return this.sledding || this.skiing; }
   get speed(): number { return Math.hypot(this.vel.x, this.vel.z); }
   get cold(): boolean { return this.warmth <= 0; }
 
@@ -76,7 +79,7 @@ export class Player {
     const wasGrounded = this.grounded;
     this.gliding = false;
 
-    if (this.sledding) this.driveSled(dt, wx, wz, wish, jump, !frozen && input.brake, team, ev);
+    if (this.riding) this.driveSled(dt, wx, wz, wish, jump, !frozen && input.brake, team, ev);
     else {
       const top = (this.surface === 'trail' ? 7.4 : 6.6) * (this.cold ? 0.65 : 1) * (!frozen && input.brake ? 0.5 : 1);
       const grip = this.grounded ? (this.surface === 'ice' ? 3.2 : 18) : 6;
@@ -100,7 +103,7 @@ export class Player {
     if (!this.grounded) this.vel.y = this.gliding ? Math.max(this.vel.y - 7 * dt, -2.3) : this.vel.y - GRAVITY * dt;
 
     const want = { x: this.pos.x + this.vel.x * dt, y: this.pos.y + this.vel.y * dt, z: this.pos.z + this.vel.z * dt };
-    if (this.rails && !this.sledding && onPipe(this.pos.x, this.pos.y, this.pos.z)) {
+    if (this.rails && !this.riding && onPipe(this.pos.x, this.pos.y, this.pos.z)) {
       if (this.grounded) keepOnPipe(want, this.vel);
       else steerJump(this.pos, this.vel, wx, wz, dt);
     }
@@ -108,9 +111,9 @@ export class Player {
     if (hit.nx || hit.nz) {
       const into = this.vel.x * hit.nx + this.vel.z * hit.nz;
       if (into < 0) {
-        this.vel.x -= into * hit.nx * (this.sledding ? 1.35 : 1);
-        this.vel.z -= into * hit.nz * (this.sledding ? 1.35 : 1);
-        if (this.sledding && into < -5) {
+        this.vel.x -= into * hit.nx * (this.riding ? 1.35 : 1);
+        this.vel.z -= into * hit.nz * (this.riding ? 1.35 : 1);
+        if (this.riding && into < -5) {
           this.vel.multiplyScalar(0.55);
           ev.bumped = -into;
         }
@@ -119,7 +122,7 @@ export class Player {
     this.pos.set(hit.x, want.y, hit.z);
 
     // Follow the ground down gentle slopes, but let a fast sled fly off a real crest.
-    const snap = wasGrounded && this.vel.y <= 0 ? (this.sledding ? 0.16 : 0.4) : 0.02;
+    const snap = wasGrounded && this.vel.y <= 0 ? (this.sledding ? 0.16 : this.skiing ? 0.22 : 0.4) : 0.02;
     if (this.pos.y <= hit.support + snap && this.vel.y <= 0.01) {
       if (!wasGrounded) ev.landed = -this.vel.y;
       this.pos.y = hit.support;
@@ -135,8 +138,8 @@ export class Player {
     if (this.grounded && moved > 0.002) {
       this.stride += moved;
       this.track += moved;
-      if (!this.sledding && this.stride > 1.55) { this.stride = 0; ev.step = true; }
-      if (this.track > (this.sledding ? 0.85 : 0.72)) { this.track = 0; ev.track = this.surface === 'snow' || this.surface === 'trail'; }
+      if (!this.riding && this.stride > 1.55) { this.stride = 0; ev.step = true; }
+      if (this.track > (this.riding ? 0.85 : 0.72)) { this.track = 0; ev.track = this.surface === 'snow' || this.surface === 'trail'; }
     }
     return ev;
   }
@@ -156,26 +159,35 @@ export class Player {
     this.steer += (steer - this.steer) * Math.min(1, dt * (Math.abs(steer) < Math.abs(this.steer) ? 11 : 6));
 
     if (this.grounded) {
-      let top = Player.topSpeed(team, this.surface) * (this.cold ? 0.75 : 1);
-      if (jump && this.warmth > 6 && this.boost <= 0) {
+      const ski = this.skiing;
+      let top = (ski ? (this.surface === 'trail' ? 10.8 : 9) : Player.topSpeed(team, this.surface)) * (this.cold ? 0.75 : 1);
+      if (ski && jump) {
+        this.vel.y = 7.4;
+        this.grounded = false;
+        this.coyote = 0;
+        ev.jumped = true;
+      } else if (jump && this.warmth > 6 && this.boost <= 0) {
         this.boost = 1.6;
         this.warmth -= 6;
         ev.boosted = true;
       }
       if (this.boost > 0) top *= 1.35;
       if (brake || reversing) forward -= Math.sign(forward) * Math.min(Math.abs(forward), 17 * dt);
-      else if (wish > 0.1) forward += (top * wish - forward) * (1 - Math.exp(-(this.boost > 0 ? 2.4 : 0.95) * dt));
-      else forward *= Math.exp(-0.75 * dt);
+      else if (wish > 0.1) forward += (top * wish - forward) * (1 - Math.exp(-(this.boost > 0 ? 2.4 : ski ? (forward > top * wish ? 0.3 : 1.8) : 0.95) * dt));
+      else forward *= Math.exp(-(ski ? 0.5 : 0.75) * dt);
       // A hard turn scrubs off speed, which keeps corners tight.
-      forward -= Math.max(0, forward - 7) * this.steer ** 2 * 2.6 * dt;
+      forward -= Math.max(0, forward - (ski ? 9 : 7)) * this.steer ** 2 * (ski ? 1.8 : 2.6) * dt;
       // Hills
       const slope = (heightAt(this.pos.x + fx * 0.6, this.pos.z + fz * 0.6) - heightAt(this.pos.x - fx * 0.6, this.pos.z - fz * 0.6)) / 1.2;
-      if (this.surface !== 'wood') forward -= slope * 8.5 * dt * (slope > 0 ? 0.55 : 1);
+      if (this.surface !== 'wood') forward -= slope * (ski ? 12 : 8.5) * dt * (slope > 0 ? 0.55 : 1);
+      if (ski) forward = Math.min(forward, 21);
       // Runners bite on snow and skate on ice.
       side *= Math.exp(-(this.surface === 'ice' ? 1.5 : 7) * dt);
       const rate = (2.75 - Math.min(1.2, Math.abs(forward) * 0.05)) * Math.min(1, 0.35 + Math.abs(forward) / 5);
       this.yaw += this.steer * rate * dt;
     }
+    // Skis can still turn a little in the air, for landing straight.
+    else if (this.skiing) this.yaw += this.steer * 0.8 * dt;
     this.vel.x = fx * forward + fz * side;
     this.vel.z = fz * forward - fx * side;
   }

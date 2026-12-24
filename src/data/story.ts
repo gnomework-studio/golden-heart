@@ -4,8 +4,8 @@ import { NOTES } from './extras';
 import { LANTERNS, type Save } from '../core/save';
 import { COCOA, NUGGETS, PLACES } from '../world/geography';
 
-export type PersonId = 'birdie' | 'hollis' | 'margo' | 'gus' | 'pippa' | 'sol' | 'wren';
-export type StoryAction = 'give-lantern' | 'start-creamers' | 'start-icepark' | 'start-dredge' | 'start-northpole' | 'run-mail';
+export type PersonId = 'birdie' | 'hollis' | 'margo' | 'gus' | 'pippa' | 'sol' | 'wren' | 'juniper' | 'opal' | 'walt' | 'rowan';
+export type StoryAction = 'give-lantern' | 'start-creamers' | 'start-icepark' | 'start-dredge' | 'start-northpole' | 'run-mail' | 'take-skis' | 'start-garden';
 
 export interface Person { id: PersonId; name: string; role: string; x: number; z: number; yaw: number; voice: number; look: GnomeLook }
 
@@ -17,6 +17,10 @@ export const PEOPLE: readonly Person[] = [
   { id: 'pippa', name: 'Pippa', role: 'Postmaster, North Pole', x: 143, z: 146, yaw: 2.6, voice: 520, look: { parka: 0xc93a34, hat: 0x3d6a5c } },
   { id: 'sol', name: 'Sol', role: 'Hot springs attendant', x: 213, z: -61, yaw: 1.6, voice: 360, look: { parka: 0xd98a4a, hat: 0x2f8a8c, beard: 0xf4f6fb } },
   { id: 'wren', name: 'Wren', role: 'Aurora watcher', x: -174, z: -147, yaw: 1.2, voice: 470, look: { parka: 0x3a3f7a, hat: 0x5fc7a0 } },
+  { id: 'juniper', name: 'Juniper', role: 'Ski coach, Birch Hill', x: 90, z: -46, yaw: 0.6, voice: 500, look: { parka: 0x2f8a8c, hat: 0xd5382f } },
+  { id: 'opal', name: 'Opal', role: 'Head gardener, off season', x: -58, z: -67, yaw: 1.2, voice: 330, look: { parka: 0x5c7a3f, hat: 0xf08ab0 } },
+  { id: 'walt', name: 'Walt', role: 'Has been fishing since Tuesday', x: 67, z: 192, yaw: -1.2, voice: 190, look: { parka: 0x47506e, hat: 0xc9473c, beard: 0xd8d2cc } },
+  { id: 'rowan', name: 'Rowan', role: 'Climber', x: 201, z: -164, yaw: -0.8, voice: 410, look: { parka: 0xe0a13c, hat: 0x7a3f63 } },
 ];
 
 export interface DogInfo { name: string; line: string; from: LanternId | null; look: DogLook }
@@ -54,6 +58,7 @@ export function talkTo(id: PersonId, s: Save): Talk {
       return {
         lines: [
           `${lit === 0 ? 'Four lanterns to go' : left === 1 ? 'One lantern left' : `${left} lanterns left`}, and the fog ${lit === 0 ? 'is thick as chowder' : 'is thinning already'}. Press M for the trail map.`,
+          'When you want a break, there’s skiing on Birch Hill, a snow maze at the botanical garden, ice fishing at Chena Lake and climbing out at Angel Rocks. They’re all on the map.',
           'Get chilly and you’ll slow down. Stand by a fire barrel, or find the cocoa I keep losing around the valley. It’s warmer uphill, too. Cold air sinks.',
         ],
       };
@@ -111,6 +116,33 @@ export function talkTo(id: PersonId, s: Save): Talk {
       if (s.finale) return { lines: ['Green is oxygen, a hundred kilometres up. Purple is nitrogen. The rest is just showing off.', 'Stay as long as you like. It’s the longest night of the year.'] };
       if (left === 0) return { lines: ['You did it. Look down there, four lights and not a scrap of fog.', 'One more. Light the beacon, and let’s see if she’ll dance.'] };
       return { lines: ['You feel that? It’s warmer up here than downtown. The cold pools in the valley, and the fog with it.', `The aurora’s up there right now, I’d bet my hat. But with ${left} lantern${left === 1 ? '' : 's'} dark, we’d never see it from town.`] };
+    case 'juniper':
+      if (!s.hasLantern) return { lines: ['Groomed this morning and not a soul on it. Go and see Birdie in town first. It’s no night to be out without a light.'] };
+      if (!s.skis)
+        return {
+          lines: [
+            'Welcome to Birch Hill! Miles and miles of ski trail, and tonight you’ve got the lot to yourself.',
+            'Here, borrow a pair. Press R to step in and out of them, anywhere in the valley. Up on the pipeline or the rocks they come off by themselves.',
+            'They steer like the sled: lean the way you want to go. The loop climbs the back of the hill and comes down the front, and the front is the fun bit.',
+          ],
+          choice: { label: 'Borrow the skis', action: 'take-skis' },
+        };
+      return { lines: ['Slow climbing, fast coming down. Space hops you over a bump.', s.best.ski ? `${s.best.ski.toFixed(1)} seconds round the loop. The dogs and I are impressed.` : 'There’s a timing post by the lodge, if you want to put a number on it.'] };
+    case 'opal':
+      if (s.seeds.length >= 5) return { lines: ['Go on in and smell it. Peonies! Up here they bloom in July, when everyone else’s are long gone. Tonight we’re a little early.', 'All that summer sun is why the cabbages get so big. This one could seat a family.'] };
+      if (s.garden) return { lines: [`${s.seeds.length} of 5 so far. The way into the maze is right across from the greenhouse. The marker points at the nearest packet, but the walls won’t move for it.`] };
+      return {
+        lines: [
+          'You’ve found the botanical garden! Five acres of flowers. You’ll have to take my word for it until June.',
+          'I built a snow maze to keep busy, then the wind took five packets of my best seed right into the middle of it. I’ve been lost in there twice today.',
+        ],
+        ...(s.hasLantern ? { choice: { label: 'Find the seeds', action: 'start-garden' as const } } : {}),
+      };
+    case 'walt':
+      if (s.fish.length >= 5) return { lines: [`All five kinds, and a ${s.bigFish}-incher among them. The chowder’s on. Don’t tell anyone what bait we used.`] };
+      return { lines: ['Shh. There’s trout down there, and grayling, char, silver salmon and burbot.', 'Drop a line in any hole and watch the bobber. A little shiver is only a nibble. When it goes right under, pull.', s.fish.length ? `That’s ${s.fish.length} of 5 kinds. The fish can wait. So can I.` : 'Catch me one of each and I’ll make a chowder that’ll keep you warm till March.'] };
+    case 'rowan':
+      return { lines: ['Angel Rocks. Solid granite, and every ledge is an easy hop from the one before. Go up to the left and just keep circling.', 'From the top, hold Space and your scarf will carry you half way to Fox. There are rings to fly through. Start warm, because gliding is chilly work.', s.best.glide ? 'You landed it! I heard the cheer from here. That was me, cheering.' : 'If you miss a ring, no harm done. Snow’s soft. Come round and climb again.'] };
   }
 }
 

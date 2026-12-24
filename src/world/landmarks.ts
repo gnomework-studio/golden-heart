@@ -3,7 +3,9 @@ import { Kit, signFace } from '../art/kit';
 import type { Halos } from '../render/effects';
 import type { LanternId } from '../types';
 import type { Collision } from './collision';
-import { BRIDGE, HOMES, LADDERS, MAIL_GATES, PIPE_RUNS, PIPE_TOP, PLACES, heightAt, rng, riverZ } from './geography';
+import { MAZE, MAZE_PLAN } from './maze';
+import { LEDGES, TOR } from './tor';
+import { BRIDGE, FISH_HOLES, HOMES, LADDERS, MAIL_GATES, PIPE_RUNS, PIPE_TOP, PLACES, heightAt, rng, riverZ } from './geography';
 
 export interface HeartLantern { x: number; y: number; z: number; set: (lit: boolean) => void }
 export interface Chime { x: number; y: number; z: number; color: number; ring: () => void; update: (dt: number) => void }
@@ -547,6 +549,102 @@ export function buildLandmarks(col: Collision, halos: Halos): Landmarks {
     }
     k.cone(0.4, 0.5, 0xd5382f, 0, 5.6);
     finish(k);
+  }
+
+  // --- Birch Hill ----------------------------------------------------------------------------
+  {
+    const k = new Kit();
+    const { h: y } = PLACES.birchhill;
+    cabin(k, 83, -40, 'n', 8, 5, 0xa8703f, 0x3f5f62);
+    // Skis stood up in the snow outside, the way they always are
+    for (let i = 0; i < 5; i++) for (const s of [0, 0.16]) k.at(79.5 + i * 0.6 + s, y, -44.6, 0.1).box(0.11, 1.9, 0.04, [0xd5382f, 0xe0a13c, 0x2f7fd0, 0x5fc7a0, 0xf0edf4][i], 0, -0.1, 0, { rx: -0.08 });
+    fireBarrel(k, 93, -40);
+    lampPost(k, 88, -45);
+    // The upper loops are lit in winter
+    for (const [lx, lz] of [[107, -84], [130, -96], [148, -74], [155, -40], [131, -28]]) lampPost(k, lx, lz);
+    finish(k);
+    sign('Birch Hill', 'Ski trails', 3, 1, 84.6, y + 3.1, -43.3, Math.PI, '#2c4a5e');
+  }
+
+  // --- Georgeson Botanical Garden ------------------------------------------------------------
+  {
+    const k = new Kit();
+    const { h: y } = PLACES.garden;
+    k.at(0, y, 0);
+    for (const w of MAZE_PLAN.walls) {
+      k.box(w.w, MAZE.wall, w.d, 0xdfe7f5, w.x, -0.1, w.z);
+      k.box(w.w + 0.12, 0.14, w.d + 0.12, 0xffffff, w.x, MAZE.wall - 0.12, w.z);
+      col.addBox({ minX: w.x - w.w / 2, maxX: w.x + w.w / 2, minZ: w.z - w.d / 2, maxZ: w.z + w.d / 2, minY: y - 1, maxY: y + MAZE.wall, seeThrough: true });
+    }
+    for (const s of [-1, 1]) {
+      k.box(0.8, 2.9, 0.8, 0xc9dcf2, MAZE_PLAN.door[0] - MAZE.cell / 2, -0.1, MAZE_PLAN.door[1] + s * 1.9).ball(0.28, 0xffc46a, MAZE_PLAN.door[0] - MAZE.cell / 2, 3.1, MAZE_PLAN.door[1] + s * 1.9, { finish: 'glow' });
+      halos.add(MAZE_PLAN.door[0] - MAZE.cell / 2, y + 3.1, MAZE_PLAN.door[1] + s * 1.9, 4);
+    }
+    // Greenhouse, door on the north side
+    const [gx, gz] = [-56, -58];
+    k.at(gx, y, gz);
+    k.box(8.6, 0.5, 0.3, 0x8d8598, 0, 0, 3).box(0.3, 0.5, 6, 0x8d8598, -4.2).box(0.3, 0.5, 6, 0x8d8598, 4.2).box(7, 0.5, 0.9, 0x6e4530, 0, 0, 2.1).box(5.2, 0.5, 0.9, 0x6e4530, -1.4, 0, -1.9);
+    for (const sx of [-4.2, -1.4, 1.4, 4.2]) for (const sz of [-3, 3]) k.box(0.14, 2.6, 0.14, 0xf0edf4, sx, 0, sz);
+    for (const sx of [-4.2, -1.4, 1.4, 4.2]) k.bar(sx, 2.6, -3, sx, 4, 0, 0.06, 0xf0edf4).bar(sx, 2.6, 3, sx, 4, 0, 0.06, 0xf0edf4);
+    k.bar(-4.2, 4, 0, 4.2, 4, 0, 0.07, 0xf0edf4).bar(-4.2, 2.6, -3, 4.2, 2.6, -3, 0.06, 0xf0edf4).bar(-4.2, 2.6, 3, 4.2, 2.6, 3, 0.06, 0xf0edf4);
+    k.box(8.4, 2.1, 0.05, 0xd6f2ea, 0, 0.5, 3, { finish: 'ice' }).box(0.05, 2.1, 6, 0xd6f2ea, -4.2, 0.5, 0, { finish: 'ice' }).box(0.05, 2.1, 6, 0xd6f2ea, 4.2, 0.5, 0, { finish: 'ice' }).box(5.6, 2.1, 0.05, 0xd6f2ea, -1.4, 0.5, -3, { finish: 'ice' });
+    for (const sx of [-2.8, 0, 2.8]) k.ball(0.17, 0xffd9a0, sx, 2.9, 0, { finish: 'glow' });
+    halos.add(gx, y + 2.4, gz, 14, 0xffd08a);
+    fires.push({ x: gx, y: y + 1.5, z: gz });
+    wall(gx, gz + 3, 8.6, 0.3, 2.6, y, true);
+    wall(gx - 4.2, gz, 0.3, 6, 2.6, y, true);
+    wall(gx + 4.2, gz, 0.3, 6, 2.6, y, true);
+    wall(gx - 1.4, gz - 3, 5.6, 0.3, 2.6, y, true);
+    wall(gx, gz + 2.1, 7, 0.9, 0.6, y, true);
+    wall(gx - 1.4, gz - 1.9, 5.2, 0.9, 0.6, y, true);
+    finish(k);
+    sign('Botanical Garden', 'See you in June', 3, 1, gx - 1.4, y + 2.1, gz - 3.12, Math.PI, '#2d5b4b');
+  }
+
+  // --- Chena Lake ----------------------------------------------------------------------------
+  {
+    const k = new Kit();
+    FISH_HOLES.forEach(([x, z], i) => {
+      const y = g(x, z);
+      k.at(x, y, z).cyl(0.55, 0.55, 0.05, 0x17324e, 0, 0.01, 0, undefined, 14);
+      for (let j = 0; j < 12; j++) k.ball(0.13 + (j % 3) * 0.03, SNOW, Math.cos(j * 0.52) * 0.68, 0.05, Math.sin(j * 0.52) * 0.68);
+      k.box(0.5, 0.42, 0.5, [0xd5382f, 0x2f7fd0, 0xe0a13c][i], 1.3, 0, 0.7); // Upturned bucket, best seat on the lake
+      halos.add(x, y + 0.6, z, 3.5, 0x6fd0ff);
+    });
+    // Ice houses, painted so you can find yours in a blizzard
+    for (const [hx, hz, c, ry] of [[64, 211, 0xc9473c, 0.5], [90, 215, 0x3f8f86, -0.5], [98, 205, 0xe0a13c, -1.2]] as const) {
+      const y = g(hx, hz);
+      k.at(hx, y, hz, ry).box(2.8, 2.3, 2.6, c, 0, 0.1).gable(3.3, 0.8, 3.1, SNOW, 0, 2.4).box(0.9, 1.7, 0.1, 0x5a3b46, 0, 0.15, 1.33, { ry: 0 }).box(0.6, 0.5, 0.1, WINDOW, 0.95, 1.2, 1.33, { finish: 'glow' }).cyl(0.12, 0.12, 1.1, 0x4a4250, -0.8, 2.6, -0.4);
+      plumes.push({ x: hx, y: y + 3.8, z: hz, wide: 0.25 });
+      halos.add(hx, y + 1.4, hz, 5);
+      col.addPost({ x: hx, z: hz, r: 1.8, minY: y, maxY: y + 3 });
+    }
+    fireBarrel(k, 72, 196);
+    finish(k);
+  }
+
+  // --- Angel Rocks ---------------------------------------------------------------------------
+  {
+    const k = new Kit();
+    const base = TOR.base - 1.5;
+    const rock = (x: number, z: number, half: number, top: number, tone: number, turn: number) => {
+      // Weathered into slabs, so each column is a stack that doesn't quite line up
+      const n = Math.max(1, Math.round((top - base) / 2.4));
+      const h = (top - base) / n;
+      for (let j = 0; j < n; j++) k.at(x, base + j * h, z, turn + Math.sin(j * 2.3 + x) * 0.12).cyl(half * 1.2, half * (1.24 + (j % 2) * 0.07), h, j % 2 ? tone : tone - 0x0b0a08, 0, 0, 0, { snow: j === n - 1 }, 7);
+      col.addBox({ minX: x - half, maxX: x + half, minZ: z - half, maxZ: z + half, minY: base, maxY: top, seeThrough: true });
+    };
+    rock(TOR.x, TOR.z, TOR.half, TOR.top, 0x8c8187, 0.3);
+    LEDGES.forEach((l, i) => rock(l.x, l.z, l.half, l.top, i % 2 ? 0x9a8f92 : 0x857b84, i * 0.8));
+    for (const [rx, rz, s] of [[193, -183, 2.2], [219, -168, 2.6], [221, -190, 1.9]] as const) {
+      const y = g(rx, rz);
+      k.at(rx, y, rz, rx).cyl(s * 0.7, s, s * 2.6, 0x857b84, 0, -0.5, 0, { snow: true }, 6).cyl(s * 0.95, s * 0.8, s * 0.9, 0x9a8f92, 0.2, s * 2.1, 0, { snow: true }, 6);
+      col.addPost({ x: rx, z: rz, r: s, minY: y - 1, maxY: y + s * 3 });
+    }
+    fireBarrel(k, 195, -174);
+    finish(k);
+    sign('Angel Rocks', 'Up is easier than it looks', 3.2, 1, 193, g(193, -163) + 1.7, -163, -0.9, '#5a4a52');
+    group.add(new Kit().at(193, g(193, -163), -163, -0.9).box(0.16, 1.4, 0.16, LOG_DARK, -1.3, 0, -0.1).box(0.16, 1.4, 0.16, LOG_DARK, 1.3, 0, -0.1).box(3.4, 1.15, 0.1, LOG_DARK, 0, 1.12, -0.08).build());
   }
 
   return {
