@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildWorld, input } from './helpers';
-import { Player } from '../src/play/player';
+import { Player, sledView } from '../src/play/player';
+import { wrapAngle } from '../src/render/camera';
 import { MAIL_LIMIT } from '../src/play/quests';
 import { PEOPLE } from '../src/data/story';
 import { BRIDGE, COCOA, ICE_LEVEL, MAIL_GATES, NUGGETS, PIPE_RUNS, PIPE_TOP, PLACES, TRAILS, heightAt, riverZ, temperatureAt, trailDistance } from '../src/world/geography';
@@ -8,7 +9,7 @@ import { BRIDGE, COCOA, ICE_LEVEL, MAIL_GATES, NUGGETS, PIPE_RUNS, PIPE_TOP, PLA
 const { col, trees } = buildWorld();
 const DT = 1 / 60;
 
-/** Steers straight at each waypoint, which is worse than any human would do. */
+/** Heads straight for each waypoint at full throttle and never brakes. */
 function drive(player: Player, points: ReadonlyArray<readonly [number, number]>, team: number, reach = 4, limit = 120) {
   let i = 0;
   let t = 0;
@@ -17,7 +18,12 @@ function drive(player: Player, points: ReadonlyArray<readonly [number, number]>,
     const dz = points[i][1] - player.pos.z;
     const d = Math.hypot(dx, dz);
     if (d < reach) i++;
-    else player.step(DT, input({ moveX: dx / d, moveZ: dz / d }), 0, false, col, team, true);
+    else if (player.sledding) {
+      // Leans on the stick about twice as far as the sled is off line, like a hand would.
+      const off = wrapAngle(Math.atan2(dx, dz) - player.yaw);
+      const a = Math.max(-1.6, Math.min(1.6, off * 2));
+      player.step(DT, input({ moveX: -Math.sin(a), moveZ: -Math.cos(a) }), sledView(player), false, col, team, true);
+    } else player.step(DT, input({ moveX: dx / d, moveZ: dz / d }), 0, false, col, team, true);
   }
   return { done: i >= points.length, at: i, t };
 }

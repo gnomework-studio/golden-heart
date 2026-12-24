@@ -11,6 +11,12 @@ const GRAVITY = 22;
 
 export interface StepEvents { jumped: boolean; landed: number; bumped: number; boosted: boolean; step: boolean; track: boolean }
 
+/**
+ * On the sled the stick steers from the runners, not from the camera. The camera trails behind in a
+ * turn, so steering by it swings the sled back whenever you straighten up.
+ */
+export const sledView = (p: Player, _cam?: number): number => p.yaw + Math.PI;
+
 export class Player {
   readonly pos = new THREE.Vector3();
   /** Position one step ago, so rendering can glide between physics steps. */
@@ -140,8 +146,12 @@ export class Player {
     let side = this.vel.x * fz - this.vel.z * fx;
     const turn = wish > 0.1 ? wrapAngle(Math.atan2(wx, wz) - this.yaw) : 0;
     const reversing = Math.abs(turn) > 2.35 && forward > 1.5;
-    const steer = reversing ? 0 : Math.max(-1, Math.min(1, turn * 1.8));
-    this.steer += (steer - this.steer) * Math.min(1, dt * 8);
+    // Small pushes make small corrections. Only a stick held right over gives full lock.
+    const push = Math.min(1, Math.max(0, Math.abs(turn) - 0.05) / 1.2) ** 1.2 * Math.min(1, wish / 0.6);
+    // Straight back could mean either way round, so keep to the side already chosen.
+    const side0 = Math.abs(turn) > 2.7 ? Math.sign(this.steer) || 1 : Math.sign(turn);
+    const steer = reversing ? 0 : side0 * push;
+    this.steer += (steer - this.steer) * Math.min(1, dt * (Math.abs(steer) < Math.abs(this.steer) ? 11 : 6));
 
     if (this.grounded) {
       let top = Player.topSpeed(team, this.surface) * (this.cold ? 0.75 : 1);
@@ -154,6 +164,8 @@ export class Player {
       if (brake || reversing) forward -= Math.sign(forward) * Math.min(Math.abs(forward), 17 * dt);
       else if (wish > 0.1) forward += (top * wish - forward) * (1 - Math.exp(-(this.boost > 0 ? 2.4 : 0.95) * dt));
       else forward *= Math.exp(-0.75 * dt);
+      // A hard turn scrubs off speed, which keeps corners tight.
+      forward -= Math.max(0, forward - 7) * this.steer ** 2 * 2.6 * dt;
       // Hills
       const slope = (heightAt(this.pos.x + fx * 0.6, this.pos.z + fz * 0.6) - heightAt(this.pos.x - fx * 0.6, this.pos.z - fz * 0.6)) / 1.2;
       if (this.surface !== 'wood') forward -= slope * 8.5 * dt * (slope > 0 ? 0.55 : 1);

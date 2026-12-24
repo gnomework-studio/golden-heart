@@ -30,6 +30,7 @@ export class CameraRig {
   private hold = 0;
   private turning = 0;
   private backward = 0;
+  private settle = 0;
   private shakeAmount = 0;
 
   constructor() {
@@ -117,20 +118,24 @@ export class CameraRig {
         this.yaw = wrapAngle(this.yaw + wrapAngle(-Math.PI / 2 - this.yaw) * ease);
         this.pitch += (0.5 - this.pitch) * ease;
       }
+    } else if (opts.sledding) {
+      // Swing round behind the sled in one smooth motion, easing in after a look around.
+      this.settle = this.hold <= 0 && speed > 0.5 ? Math.min(1, this.settle + dt * 1.6) : 0;
+      this.yaw = wrapAngle(this.yaw + wrapAngle(playerYaw + Math.PI - this.yaw) * (1 - Math.exp(-3.6 * this.settle * dt)));
     } else if (this.hold <= 0 && speed > 0.5) {
       const diff = wrapAngle(playerYaw + Math.PI - this.yaw);
       const abs = Math.abs(diff);
-      const cone = opts.sledding ? 0.06 : 0.35;
+      const cone = 0.35;
       if (abs <= cone) {
         this.turning = this.backward = 0;
-      } else if (abs > 2.45 && !opts.sledding) {
+      } else if (abs > 2.45) {
         this.backward += dt;
         if (this.backward > 0.85) this.yaw = wrapAngle(this.yaw + Math.sign(diff) * 1.35 * dt);
       } else {
         this.backward = 0;
         this.turning += dt;
-        const ramp = Math.min(1, Math.max(0, this.turning - (opts.sledding ? 0 : 0.16)) / 0.25);
-        const rate = Math.min(opts.sledding ? 2.8 : 1.6, (abs - cone) * (opts.sledding ? 3 : 1.9)) * ramp;
+        const ramp = Math.min(1, Math.max(0, this.turning - 0.16) / 0.25);
+        const rate = Math.min(1.6, (abs - cone) * 1.9) * ramp;
         this.yaw = wrapAngle(this.yaw + Math.sign(diff) * rate * dt);
       }
     }

@@ -7,7 +7,7 @@ import { makeDog, makeGnome, makeMoose, type Dog, type Gnome, type Pose } from '
 import { Kit } from '../art/kit';
 import { Audio } from '../audio/audio';
 import { DOGS, LANTERN_SPOT, PEOPLE, talkTo, teamFor, type StoryAction } from '../data/story';
-import { Player } from '../play/player';
+import { Player, sledView } from '../play/player';
 import { Quests } from '../play/quests';
 import { Snowballs } from '../play/snowballs';
 import { DogTeam } from '../play/team';
@@ -344,7 +344,7 @@ export class Game {
     const bathing = Math.hypot(p.pos.x - pool.x, p.pos.z - pool.z) < pool.r && p.pos.y < pool.y + 0.3;
     const warm = bathing || this.marks.fires.some((f) => Math.hypot(f.x - p.pos.x, f.z - p.pos.z) < 5.5)
       || s.lit.some((id) => Math.hypot(this.marks.lanterns[id].x - p.pos.x, this.marks.lanterns[id].z - p.pos.z) < 6);
-    const ev = p.step(STEP, input, this.rig.yaw, !free, this.col, this.team.size, warm);
+    const ev = p.step(STEP, input, p.sledding ? sledView(p) : this.rig.yaw, !free, this.col, this.team.size, warm);
 
     if (ev.jumped) { this.hero.squash(1.25); this.audio.play('jump'); }
     if (ev.landed > 3) {
