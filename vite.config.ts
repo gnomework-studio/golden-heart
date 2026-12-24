@@ -1,4 +1,5 @@
 import { defineConfig, type Plugin } from 'vite';
+import { offline } from './pwa';
 
 /** `npm run build:single` folds the JS and CSS into one self-contained index.html. */
 function inlineEverything(): Plugin {
@@ -8,7 +9,7 @@ function inlineEverything(): Plugin {
     generateBundle(_opts, bundle) {
       const html = bundle['index.html'];
       if (!html || html.type !== 'asset') return;
-      let page = String(html.source);
+      let page = String(html.source).replace(/<link rel="(manifest|icon|apple-touch-icon)"[^>]*>\n?/g, '');
       for (const [name, item] of Object.entries(bundle)) {
         if (item.type === 'chunk') {
           const code = item.code.replace(/<\/script/g, '<\\/script');
@@ -27,6 +28,7 @@ function inlineEverything(): Plugin {
 
 export default defineConfig(({ mode }) => ({
   base: './',
-  plugins: mode === 'single' ? [inlineEverything()] : [],
-  build: { outDir: mode === 'single' ? 'dist-single' : 'dist', chunkSizeWarningLimit: 900, modulePreload: false },
+  plugins: mode === 'single' ? [inlineEverything()] : [offline()],
+  publicDir: mode === 'single' ? false : 'public',
+  build: { outDir: mode === 'single' ? 'dist-single' : 'dist', assetsInlineLimit: mode === 'single' ? 1e6 : 0, chunkSizeWarningLimit: 900, modulePreload: false },
 }));

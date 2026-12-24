@@ -5,6 +5,7 @@ import { teamFor, type Objective, type Person, type StoryAction, type Talk } fro
 import { COCOA, NUGGETS, PLACE_LIST } from '../world/geography';
 import { wrapAngle } from '../render/camera';
 import { drawMap } from './map';
+import { controls, forDevice } from './words';
 
 export type Screen = 'title' | 'play' | 'talk' | 'map' | 'pause' | 'ending' | 'cinema';
 
@@ -180,7 +181,7 @@ export class UI {
       <div class="line">Picture quality<div class="seg">${(['low', 'medium', 'high'] as const).map((q) => `<button data-q="${q}" aria-pressed="${s.quality === q}">${q[0].toUpperCase()}${q.slice(1)}</button>`).join('')}</div></div>
       <label>Less camera motion<input type="checkbox" id="s-calm" ${s.calm ? 'checked' : ''}></label>
       <h2 style="font-size:23px;margin:18px 0 8px">Controls</h2>
-      <ul>${[['W A S D', 'Move or steer'], ['Space', 'Jump, sprint the dogs'], ['Hold Space', 'Glide on your scarf'], ['E', 'Talk, light, ring'], ['Shift', 'Ride or whistle'], ['F or click', 'Throw a snowball'], ['X', 'Brake the sled'], ['Drag, Q, C', 'Look around'], ['M', 'Trail map'], ['Esc or P', 'Pause']].map(([k, v]) => `<li><b>${k}</b> ${v}</li>`).join('')}</ul>
+      <ul>${controls(this.touch).map(([k, v]) => `<li><b>${k}</b> ${v}</li>`).join('')}</ul>
       <div class="row"><button class="solid" id="p-back">Back to the trail</button></div></div>`;
     el(box, '#p-back').addEventListener('click', () => this.show('play'));
     this.confirmButton(el(box, '.row'), 'Start over', 'Erase this save?', () => this.hooks.begin(true));
@@ -225,7 +226,7 @@ export class UI {
   private renderLine(): void {
     const { talk, line } = this.talkState!;
     const box = el(this.root, '#talk');
-    el(box, 'p').textContent = talk.lines[line];
+    el(box, 'p').textContent = forDevice(talk.lines[line], this.touch);
     const foot = el(box, 'footer');
     foot.replaceChildren();
     const add = (label: string, cls: string, fn: () => void) => {
@@ -279,7 +280,7 @@ export class UI {
     b.hidden = true;
     void b.offsetWidth; // Restart the entrance
     el(b, 'h2').textContent = title;
-    el(b, 'p').textContent = sub;
+    el(b, 'p').textContent = forDevice(sub, this.touch);
     b.hidden = false;
     this.bannerTimer = 4.8;
   }

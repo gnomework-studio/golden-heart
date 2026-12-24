@@ -4,7 +4,7 @@ A cozy 3D game set in Fairbanks, Alaska on the winter solstice. Ice fog has sett
 
 **Play it: https://gnomework-studio.github.io/golden-heart/**
 
-Inspired by [Zwergenwald](https://github.com/gnomework-studio/zwergenwald). All code and art here are new; everything is drawn and played from code, with no asset files.
+Inspired by [Zwergenwald](https://github.com/gnomework-studio/zwergenwald). All code and art here are new; everything is drawn and played from code, with no asset files beyond the fonts and app icons.
 
 ## Run it
 
@@ -26,6 +26,10 @@ npm run build:single  # one self-contained page in dist-single/
 | Throw a snowball | F | Throw button |
 | Talk, ring, light | E | On-screen prompt |
 | Map | M | Map button |
+
+## Install it
+
+The web version installs as an app and plays offline after the first visit. On Android, open it in Chrome and choose **Add to Home screen**, then **Install**. On iPhone, use Safari's **Share**, then **Add to Home Screen**.
 
 ## Where things live
 

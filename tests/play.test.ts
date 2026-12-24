@@ -6,6 +6,7 @@ import { PEOPLE, objectiveFor, talkTo, teamFor } from '../src/data/story';
 import { ChimeGame, TUNES } from '../src/play/chimes';
 import { Player } from '../src/play/player';
 import { Quests } from '../src/play/quests';
+import { forDevice } from '../src/ui/words';
 import { Particles } from '../src/render/effects';
 
 const { col, marks } = buildWorld();
@@ -92,7 +93,7 @@ describe('the story', () => {
 
   it('gives everyone something to say at every stage', () => {
     const s = freshSave();
-    const check = () => PEOPLE.forEach((p) => { const t = talkTo(p.id, s); expect(t.lines.length).toBeGreaterThan(0); t.lines.forEach((l) => expect(l).not.toMatch(/undefined|NaN/)); });
+    const check = () => PEOPLE.forEach((p) => { const t = talkTo(p.id, s); expect(t.lines.length).toBeGreaterThan(0); t.lines.forEach((l) => { expect(l).not.toMatch(/undefined|NaN/); expect(forDevice(l, true)).not.toMatch(/\bShift\b|\bSpace\b|Press [A-Z]\b/); }); });
     check();
     s.hasLantern = true;
     s.mailBest = 48;

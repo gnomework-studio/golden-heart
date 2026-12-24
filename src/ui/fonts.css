@@ -1,0 +1,5 @@
+/* Bundled, so the installed game looks right with no signal. */
+@font-face { font-family: Caprasimo; font-weight: 400; font-display: swap; src: url('@fontsource/caprasimo/files/caprasimo-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: Figtree; font-weight: 400; font-display: swap; src: url('@fontsource/figtree/files/figtree-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: Figtree; font-weight: 600; font-display: swap; src: url('@fontsource/figtree/files/figtree-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: Figtree; font-weight: 700; font-display: swap; src: url('@fontsource/figtree/files/figtree-latin-700-normal.woff2') format('woff2'); }
