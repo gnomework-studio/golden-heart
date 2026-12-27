@@ -37,6 +37,18 @@ export class Collision {
     }
   }
 
+  /** Every collider as a box, for working out where things touch the ground. */
+  each(f: (b: Box) => void): void {
+    for (const list of this.boxes.values()) list.forEach(f);
+    const done = new Set<Post>();
+    for (const list of this.posts.values()) for (const p of list) {
+      if (done.has(p)) continue;
+      done.add(p);
+      const r = p.r * 0.8;
+      f({ minX: p.x - r, maxX: p.x + r, minZ: p.z - r, maxZ: p.z + r, minY: p.minY, maxY: p.maxY });
+    }
+  }
+
   addPost(p: Post): void {
     for (let cx = Math.floor((p.x - p.r - 1) / CELL); cx <= Math.floor((p.x + p.r + 1) / CELL); cx++) {
       for (let cz = Math.floor((p.z - p.r - 1) / CELL); cz <= Math.floor((p.z + p.r + 1) / CELL); cz++) {

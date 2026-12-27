@@ -6,7 +6,9 @@ Away from the story there's skiing on Birch Hill, a snow maze at the botanical g
 
 **Play it: https://gnomework-studio.github.io/golden-heart/**
 
-Inspired by [Zwergenwald](https://github.com/gnomework-studio/zwergenwald). All code and art here are new; everything is drawn and played from code, with no asset files beyond the fonts and app icons.
+Inspired by [Zwergenwald](https://github.com/gnomework-studio/zwergenwald). All code and art here are new; everything is drawn and played from code, with no asset files beyond the fonts, the app icons and one picture of the mountains.
+
+The skyline is the real Alaska Range as it lies from Fairbanks, worked out from public elevation data and magnified so it reads on a phone. Elevation: [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) (Mapzen; sources include USGS 3DEP, SRTM and GMTED2010, ArcticDEM from the Polar Geospatial Center, and ETOPO1).
 
 ## Run it
 
@@ -46,7 +48,13 @@ The web version installs as an app and plays offline after the first visit. On A
 | Animals, timed run rules | `src/play/wildlife.ts`, `src/play/trials.ts` |
 | Quest rules | `src/play/quests.ts` |
 | Walking and sledding feel | `src/play/player.ts` |
-| Sky and light for each act | `src/render/atmosphere.ts` |
+| Sky, mountains and light for each act | `src/render/atmosphere.ts` |
+| Snow, trails and ice | `src/render/landscape.ts` |
+| Trees and undergrowth | `src/art/foliage.ts`, `src/render/forest.ts` |
+| Hot-spring water | `src/render/water.ts` |
+| What things are made of (wood, fur, rock, cloth) | `src/art/kit.ts` |
+| Gnomes, dogs, sled, moose, ravens | `src/art/creatures.ts` |
+| The other animals | `src/art/wildlife.ts` |
 | Music and sound | `src/audio/audio.ts` |
 
 The map, forest clearings and tests all read from `geography.ts`, so moving a place there moves it everywhere.

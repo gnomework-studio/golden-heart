@@ -1,11 +1,26 @@
 import * as THREE from 'three';
 import { heightAt } from '../world/geography';
+import { ENV_FOG, ENV_GLSL, env } from './env';
 
 const POINT_VERTEX = `
-  attribute vec4 tint; attribute float size; varying vec4 vTint; uniform float uScale;
-  void main(){ vTint = tint; vec4 mv = modelViewMatrix * vec4(position,1.); gl_PointSize = size * uScale / max(.5,-mv.z); gl_Position = projectionMatrix * mv; }`;
+  attribute vec4 tint; attribute float size; varying vec4 vTint; varying float vSeed; uniform float uScale;
+  void main(){ vTint = tint; vSeed = fract(float(gl_VertexID)*.6180339); vec4 mv = modelViewMatrix * vec4(position,1.); gl_PointSize = size * uScale / max(.5,-mv.z); gl_Position = projectionMatrix * mv; }`;
 const POINT_FRAGMENT = `
-  varying vec4 vTint; void main(){ float d = length(gl_PointCoord-.5)*2.; if (d>1.) discard; gl_FragColor = vec4(vTint.rgb, vTint.a*smoothstep(1.,.35,d)); }`;
+  varying vec4 vTint; varying float vSeed;
+  uniform sampler2D uNoise; uniform vec3 uSunCol, uSkyTop, uSkyLow; uniform float uTime;
+  void main(){
+    vec2 p = gl_PointCoord-.5; float d = length(p)*2.; if (d>1.) discard;
+    float soft = smoothstep(1.,.2,d);
+    vec3 c = vTint.rgb;
+    // Anything see-through is smoke, steam or loose snow: billowy, and lit by the sky it hangs in.
+    if (vTint.a < .72) {
+      float a = vSeed*6.28; vec2 q = mat2(cos(a),-sin(a),sin(a),cos(a))*p;
+      float n = texture2D(uNoise, q*.16+vSeed*3.7+uTime*.004).b;
+      soft *= smoothstep(.18,.62, n + (1.-d)*.42);
+      c *= clamp(uSkyLow*.75 + uSkyTop*.35 + uSunCol*(.28-.25*p.y), 0., 1.15);
+    }
+    gl_FragColor = vec4(c, vTint.a*soft);
+  }`;
 
 /** Every puff and sparkle in the game lives in this one buffer: one draw call, no allocation. */
 export class Particles {
@@ -26,7 +41,7 @@ export class Particles {
     geo.setAttribute('tint', new THREE.BufferAttribute(this.tint, 4).setUsage(THREE.DynamicDrawUsage));
     geo.setAttribute('size', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
     this.points = new THREE.Points(geo, new THREE.ShaderMaterial({
-      uniforms: { uScale: { value: 700 } }, vertexShader: POINT_VERTEX, fragmentShader: POINT_FRAGMENT, transparent: true, depthWrite: false,
+      uniforms: { ...env, uScale: { value: 700 } }, vertexShader: POINT_VERTEX, fragmentShader: POINT_FRAGMENT, transparent: true, depthWrite: false,
     }));
     this.points.frustumCulled = false;
   }
@@ -60,14 +75,18 @@ export class Particles {
     }
   }
 
+  /** Powder thrown up by runners: a low cloud, and bright crumbs that fall straight back. */
   snowSpray(x: number, y: number, z: number, yaw: number, power: number): void {
-    for (let i = 0; i < 3; i++) {
+    const s = Math.sin(yaw);
+    const c = Math.cos(yaw);
+    for (let i = 0; i < 4; i++) {
       const side = i % 2 ? 1 : -1;
-      this.emit(
-        x + Math.cos(yaw) * 0.4 * side, y + 0.12, z - Math.sin(yaw) * 0.4 * side,
-        -Math.sin(yaw) * 1.5 + Math.cos(yaw) * side * power * (0.6 + Math.random()), 0.8 + Math.random() * power, -Math.cos(yaw) * 1.5 - Math.sin(yaw) * side * power * (0.6 + Math.random()),
-        0xf4f6ff, 0.22 + Math.random() * 0.22, 0.45, 5, 0.9, 0.16,
-      );
+      const out = side * power * (0.3 + Math.random() * 0.9);
+      const back = -1 - Math.random() * 1.5;
+      const px = x + c * 0.38 * side + s * (Math.random() - 0.5) * 1.6;
+      const pz = z - s * 0.38 * side + c * (Math.random() - 0.5) * 1.6;
+      if (i < 2) this.emit(px, y + 0.08, pz, s * back + c * out * 0.6, 0.35 + Math.random() * power * 0.35, c * back - s * out * 0.6, 0xf4f6ff, 0.22 + Math.random() * 0.3, 0.5 + Math.random() * 0.4, 0.8, 0.9, 0.12);
+      else this.emit(px, y + 0.06, pz, s * back + c * out * 1.5, 0.9 + Math.random() * power * 1.1, c * back - s * out * 1.5, 0xf8faff, 0.035 + Math.random() * 0.05, 0.55, 8, 0, 0.95);
     }
   }
 
@@ -84,7 +103,7 @@ export class Particles {
 
   /** At forty below, smoke and steam climb straight up and then hang there. */
   plume(x: number, y: number, z: number, wide = 0.3, color = 0xf0eaf0): void {
-    this.emit(x + (Math.random() - 0.5) * wide, y, z + (Math.random() - 0.5) * wide, 0.12, 1.5, 0.05, color, 0.8 + wide * 0.5, 5.5, 0, 0.75, 0.24);
+    this.emit(x + (Math.random() - 0.5) * wide, y, z + (Math.random() - 0.5) * wide, 0.12, 1.5, 0.05, color, 0.55 + wide * 0.5, 6.5, 0, 0.62, 0.34);
   }
 
   update(dt: number): void {
@@ -141,6 +160,13 @@ export class Halos {
     return this.list.length / 7 - 1;
   }
 
+  get lamps(): Array<{ x: number; y: number; z: number; size: number; r: number; g: number; b: number }> {
+    return Array.from({ length: this.list.length / 7 }, (_, i) => {
+      const [x, y, z, size, r, g, b] = this.list.slice(i * 7, i * 7 + 7);
+      return { x, y, z, size, r, g, b };
+    });
+  }
+
   build(): THREE.Points {
     const n = this.list.length / 7;
     const pick = (from: number, count: number) => Float32Array.from({ length: n * count }, (_, i) => this.list[Math.floor(i / count) * 7 + from + (i % count)]);
@@ -168,6 +194,41 @@ export class Halos {
   }
 }
 
+/** Prints pressed into the snow: shaded on the side nearest the sun, lit on the far lip. */
+function printMaterial(): THREE.Material {
+  const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, env);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vP, vSize; varying vec3 vWP; varying vec2 vRight;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vP = position.xz*2.; vSize = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[2].xyz)); vRight = normalize(instanceMatrix[0].xz+1e-5); vWP = (instanceMatrix*vec4(position,1.)).xyz;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec2 vP, vSize; varying vec3 vWP; varying vec2 vRight;\n${ENV_GLSL}`)
+      .replace('#include <opaque_fragment>', `
+        vec2 half_ = vSize*.5; vec2 p = vP*half_;
+        float wob = (texture2D(uNoise, vWP.xz*1.7).b-.5)*min(half_.x,half_.y)*.5;
+        float rad = min(half_.x, half_.y)*.8;
+        // Runner marks butt up against the next one, so only boot prints get round ends
+        float longer = step(1.4, vSize.y);
+        float d = mix(length(max(abs(p)-half_+rad, 0.))-rad*.72, abs(p.x)-half_.x*.62, longer) + wob;
+        float w = min(half_.x,half_.y);
+        float inside = smoothstep(w*.12, -w*.30, d);
+        float lip = smoothstep(w*.0, w*.16, d)*smoothstep(w*.42, w*.18, d);
+        vec2 fwd = vec2(-vRight.y, vRight.x);
+        vec2 sun = normalize(uSunDir.xz+1e-4); sun = vec2(dot(sun,vRight), dot(sun,fwd));
+        vec2 lean = p/max(half_,vec2(.01)); lean.y *= 1.-longer;
+        float side = dot(lean/max(.35,length(lean)), sun);
+        float ends = mix(1., smoothstep(1.,.80,abs(vP.y)), longer);
+        float fade = smoothstep(46., 26., distance(cameraPosition, vWP));
+        vec3 dark = uSkyTop*.16 + vec3(.03,.045,.09); vec3 light = uSunCol*.55 + uSkyLow*.6;
+        float a = inside*(.42+.20*side) + lip*.16;
+        gl_FragColor = vec4(mix(dark, light, clamp(lip*(1.-inside) + inside*max(0.,-side)*.45, 0., 1.)), clamp(a,0.,1.)*fade*ends);`)
+      .replace('#include <fog_fragment>', ENV_FOG('vWP'));
+  };
+  return mat;
+}
+
 /** Boot prints and runner tracks: a ring buffer of decals laid on the terrain. */
 export class Tracks {
   readonly mesh: THREE.InstancedMesh;
@@ -182,7 +243,7 @@ export class Tracks {
   constructor() {
     this.mesh = new THREE.InstancedMesh(
       new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0x6f7fb0, transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
+      printMaterial(),
       this.max,
     );
     this.m.makeScale(0, 0, 0);
@@ -200,4 +261,43 @@ export class Tracks {
     this.next = (this.next + 1) % this.max;
     this.mesh.instanceMatrix.needsUpdate = true;
   }
+}
+
+/** Fire: a few crossing sheets of flame that always face you, licking upward and tearing off at the tips. */
+export function makeFlames(spots: ReadonlyArray<{ x: number; y: number; z: number; size: number }>): THREE.Mesh {
+  const geo = new THREE.InstancedBufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3));
+  geo.setIndex([0, 1, 2, 0, 2, 3]);
+  geo.setAttribute('aSpot', new THREE.InstancedBufferAttribute(Float32Array.from(spots.flatMap((s) => [s.x, s.y, s.z, s.size])), 4));
+  geo.instanceCount = spots.length;
+  const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { ...env },
+    vertexShader: `attribute vec4 aSpot; varying vec2 vU; varying float vS;
+      void main(){ vec3 e = cameraPosition-aSpot.xyz; e.y=0.; e=normalize(e); vec3 r = vec3(e.z,0.,-e.x);
+        vU = position.xy+vec2(.5,0.); vS = fract(aSpot.x*.37+aSpot.z*.11);
+        gl_Position = projectionMatrix*viewMatrix*vec4(aSpot.xyz + r*position.x*aSpot.w*.95 + vec3(0.,position.y*aSpot.w*1.25,0.) + e*.12, 1.); }`,
+    fragmentShader: `varying vec2 vU; varying float vS; uniform sampler2D uNoise; uniform float uTime;
+      float tongue(vec2 p, float s, float w, float h){
+        float t = uTime*1.0+s*17.;
+        float sway = (texture2D(uNoise, vec2(s*3.1, p.y*.16-t*.33)).b-.5)*.55*p.y + (texture2D(uNoise, vec2(p.x*.25+s, p.y*.5-t*.62)).b-.5)*.34*smoothstep(0.,.5,p.y);
+        float x = abs(p.x+sway);
+        float hh = h*(.78+.34*texture2D(uNoise, vec2(s*1.7, t*.21)).b);
+        float y = clamp(p.y/hh,0.,1.);
+        float wide = w*sqrt(max(0.,1.-y))*(.75+.8*y*(1.-y)*2.);
+        return smoothstep(wide, wide*.15, x)*step(p.y,hh);
+      }
+      void main(){
+        vec2 p = vec2(vU.x-.5, vU.y);
+        float a = tongue(p, vS, .27, .92), b = tongue(p-vec2(.10,0.), vS+.31, .17, .66), c = tongue(p+vec2(.12,0.), vS+.67, .16, .60);
+        float body = max(a, max(b,c)*.9);
+        float tear = texture2D(uNoise, vec2(p.x*.9+vS, p.y*.75-uTime*.8)).b;
+        body *= smoothstep(.05,.45, tear + 1.05-p.y*1.35);
+        float hot = body*(1.15-p.y*1.05);
+        vec3 col = mix(vec3(.75,.10,.015), vec3(1.6,.50,.07), smoothstep(.08,.45,hot));
+        col = mix(col, vec3(2.3,1.45,.55), smoothstep(.45,.95,hot));
+        gl_FragColor = vec4(col*body*smoothstep(0.,.06,p.y), 1.);
+      }`,
+  }));
+  mesh.frustumCulled = false;
+  return mesh;
 }

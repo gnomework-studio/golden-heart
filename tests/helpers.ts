@@ -5,7 +5,7 @@ import { plantForest } from '../src/world/geography';
 import { buildLandmarks } from '../src/world/landmarks';
 
 // Signs are painted on a canvas. Nothing here looks at them, so a stand-in is enough.
-const ctx = new Proxy({}, { get: (_t, k) => (k === 'measureText' ? () => ({ width: 10 }) : () => {}), set: () => true });
+const ctx: object = new Proxy({}, { get: (_t, k) => (k === 'measureText' ? () => ({ width: 10 }) : () => ctx), set: () => true });
 Object.assign(globalThis, { document: { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) } });
 
 export function buildWorld() {

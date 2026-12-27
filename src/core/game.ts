@@ -13,8 +13,10 @@ import { Snowballs } from '../play/snowballs';
 import { DogTeam } from '../play/team';
 import { Atmosphere } from '../render/atmosphere';
 import { CameraRig, wrapAngle, type Framing } from '../render/camera';
-import { Halos, Particles, Tracks, makeDiamondDust } from '../render/effects';
-import { makeForest, makeTerrain } from '../render/landscape';
+import { Halos, Particles, Tracks, makeDiamondDust, makeFlames } from '../render/effects';
+import { env } from '../render/env';
+import { Forest } from '../render/forest';
+import { lampMap, makeTerrain } from '../render/landscape';
 import type { InputFrame, Interactable } from '../types';
 import { UI, type Screen } from '../ui/ui';
 import { Collision } from '../world/collision';
@@ -56,6 +58,7 @@ export class Game {
   private readonly col = new Collision();
   private readonly marks: Landmarks;
   private readonly sky: Atmosphere;
+  private readonly forest: Forest;
   private readonly fx = new Particles();
   private readonly dust = makeDiamondDust();
   private readonly halos = new Halos();
@@ -98,10 +101,13 @@ export class Game {
 
     this.sky = new Atmosphere(this.scene);
     this.marks = buildLandmarks(this.col, this.halos);
+    this.scene.add(makeFlames(this.marks.flames));
     const trees = plantForest();
     for (const t of trees) this.col.addPost({ x: t.x, z: t.z, r: 0.38 * t.scale, minY: t.y - 1, maxY: t.y + 5 });
     this.balls = new Snowballs(this.fx, () => this.audio.play('splat'));
-    this.scene.add(makeTerrain(), makeForest(trees), this.marks.group, this.halos.build(), this.fx.points, this.dust, this.tracks.mesh, this.balls.group, this.team.group, this.lanternLight, this.fireLight);
+    this.forest = new Forest(trees);
+    env.uGlowMap.value = lampMap(this.halos.lamps);
+    this.scene.add(makeTerrain(this.col, trees), this.forest.group, this.marks.group, this.halos.build(), this.fx.points, this.dust, this.tracks.mesh, this.balls.group, this.team.group, this.lanternLight, this.fireLight);
 
     const stored = storage.read(SAVE_KEY);
     this.quests = new Quests(reviveSave(stored), this.marks, this.fx, this.bus);
@@ -330,6 +336,7 @@ export class Game {
     this.renderer.setSize(w, h, false);
     this.composer.setPixelRatio(ratio);
     this.composer.setSize(w, h);
+    this.sky.resize(w * ratio, h * ratio);
     this.rig.setAspect(w / h);
     const scale = (h * ratio) / (2 * Math.tan((this.rig.fov * Math.PI) / 360));
     for (const m of [this.fx.points.material, this.dust.material, this.halos.mesh!.material]) m.uniforms.uScale.value = scale;
@@ -338,6 +345,7 @@ export class Game {
   // --- loop -----------------------------------------------------------------------------------
 
   start(): void {
+    this.forest.update(this.renderer, this.rig.camera.position);
     this.renderer.compile(this.scene, this.rig.camera);
     this.last = performance.now();
     this.renderer.setAnimationLoop((now) => {
@@ -376,6 +384,8 @@ export class Game {
     }
     this.present(dt, running ? this.accumulator / STEP : 1);
     if (!draw) return;
+    this.forest.update(this.renderer, this.rig.camera.position);
+    this.sky.prepare(this.renderer, this.rig.camera);
     if (this.settings.quality === 'low') this.renderer.render(this.scene, this.rig.camera);
     else this.composer.render();
   }
@@ -466,7 +476,7 @@ export class Game {
     const cx = Math.cos(p.yaw);
     const sz = -Math.sin(p.yaw);
     for (const o of p.sledding ? [-0.36, 0.36] : p.skiing ? [-0.17, 0.17] : [((this.saveTimer * 97) & 1) ? 0.15 : -0.15]) {
-      this.tracks.stamp(p.pos.x + cx * o, p.pos.z + sz * o, p.yaw, p.sledding ? 0.12 : p.skiing ? 0.09 : 0.2, p.riding ? 0.95 : 0.36);
+      this.tracks.stamp(p.pos.x + cx * o, p.pos.z + sz * o, p.yaw, p.sledding ? 0.12 : p.skiing ? 0.09 : 0.25, p.riding ? 0.62 + p.speed * 0.055 : 0.4);
     }
   }
 

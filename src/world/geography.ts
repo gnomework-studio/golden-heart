@@ -97,7 +97,8 @@ export function heightAt(x: number, z: number): number {
 
   // Birch hills ring the valley and quietly mark the edge of the world.
   const edge = Math.max(Math.abs(x), Math.abs(z)) / HALF;
-  h += smooth(0.86, 1, edge) * 24;
+  // Lower along the south, so the Alaska Range shows over the top of them.
+  h += smooth(0.86, 1, edge) * (24 - 13 * smooth(0.1, 0.7, z / HALF));
 
   for (const p of PADS) {
     const d = Math.hypot(x - p.x, z - p.z);
@@ -107,6 +108,16 @@ export function heightAt(x: number, z: number): number {
   const rd = riverDistance(x, z);
   if (rd < 25) h = ICE_LEVEL + (h - ICE_LEVEL) * smooth(11, 25, rd);
   return h;
+}
+
+/** The hills carry on past the edge of the map, to be looked at and never reached. */
+export function landHeight(x: number, z: number): number {
+  const out = Math.max(Math.abs(x), Math.abs(z));
+  const h = heightAt(x, z);
+  if (out <= HALF) return h;
+  const t = smooth(HALF - 10, HALF + 220, out) * smooth(22, 130, riverDistance(x, z));
+  const swell = 0.5 + 0.5 * Math.sin(x * 0.0113 + 1.7) * Math.cos(z * 0.0127 + 0.6) + 0.22 * Math.sin(x * 0.029 + z * 0.021);
+  return h + t * swell * (46 - 36 * smooth(0.1, 0.7, z / HALF));
 }
 
 export const LAKE = { x: PLACES.lake.x, z: PLACES.lake.z, r: 19 };
