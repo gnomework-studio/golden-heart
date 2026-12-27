@@ -48,10 +48,7 @@ function foliageMaterial(map: THREE.Texture, far: boolean): THREE.MeshLambertMat
       .replace('#include <common>', `#include <common>\nvarying float vVis, vTone, vSnow; varying vec3 vWP;\n${ENV_GLSL}`)
       .replace('#include <clipping_planes_fragment>', `
         float n0 = ign();
-        ${far ? 'if (n0 > vVis) discard;' : `if (n0 <= 1.-vVis) discard;
-        // Anything between the camera and you thins out instead of filling the screen.
-        float keep = max(smoothstep(8., 10.5, vViewPosition.z), smoothstep(1.5, 2.6, length(vViewPosition.xy)) * smoothstep(2.5, 5., vViewPosition.z));
-        if (keep < n0 + .01) discard;`}`)
+        if (vVis < .02 || (uHash > .5 && n0 > vVis)) discard;`)
       .replace('#include <map_fragment>', `
         vec4 tex = texture2D(map, vMapUv);
         float cover = tex.a;
@@ -60,7 +57,13 @@ function foliageMaterial(map: THREE.Texture, far: boolean): THREE.MeshLambertMat
         float lod = max(0., .5*log2(max(dot(dx,dx), dot(dy,dy))));
         cover *= 1.+lod*${far ? '.05' : '.3'};
         ${far ? 'cover = smoothstep(.10,.70,cover);' : 'cover = clamp((cover-.42)/max(fwidth(cover),.06)+.5, 0., 1.);'}
-        if (cover < .04 || (uHash > .5 && cover < fract(n0*7.13+.37))) discard;
+        ${far ? '' : `// Anything between the camera and you thins out instead of filling the screen.
+        cover *= max(smoothstep(8., 9.5, vViewPosition.z), smoothstep(1.5, 2.3, length(vViewPosition.xy)) * smoothstep(2.5, 4.2, vViewPosition.z));
+        // A spray seen edge-on is a line, not a leaf
+        vec3 face = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+        cover *= smoothstep(.04, .22, abs(dot(face, normalize(vViewPosition))));`}
+        if (uHash < .5) cover *= vVis;
+        if (cover < .04 || (uHash > .5 && cover < ${far ? '.42' : '.3+.4*fract(n0*7.13+.37)'})) discard;
         diffuseColor.rgb *= leaf*(.80+.36*vTone);
         diffuseColor.a = cover;`)
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal; float faceDirection = 1.;')

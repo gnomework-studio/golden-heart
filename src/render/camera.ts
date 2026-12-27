@@ -86,17 +86,28 @@ export class CameraRig {
     this.want.set(t.x + Math.sin(this.yaw) * c, t.y + 1.2 + Math.sin(this.pitch) * dist, t.z + Math.cos(this.yaw) * c);
   }
 
-  /** Walks out from the player and stops short of any wall, so buildings never fill the screen. */
+  /** Walks out from the player and stops short of any wall. Hemmed in, it climbs to look over instead. */
   private placeClear(target: THREE.Vector3, blocked: Blocked): void {
-    let clear = this.dist;
-    for (let d = 1.6; d <= this.dist; d += 0.6) {
-      this.place(target, d);
-      if (blocked(this.want.x, this.want.y, this.want.z)) {
-        clear = Math.max(2.2, d - 0.6);
-        break;
+    const flat = this.pitch;
+    const roomAt = (pitch: number): number => {
+      this.pitch = pitch;
+      for (let d = 1.6; d <= this.dist; d += 0.6) {
+        this.place(target, d);
+        // Roofs stand higher than the walls that hold them up
+        if (blocked(this.want.x, this.want.y, this.want.z) || (pitch > flat && blocked(this.want.x, this.want.y - 1.7, this.want.z))) return Math.max(2.2, d - 0.6);
       }
+      return this.dist;
+    };
+    let best = flat;
+    let clear = roomAt(flat);
+    const enough = Math.min(this.dist, 6.5);
+    for (let p = flat + 0.2; clear < enough && p < 1.02; p += 0.15) {
+      const room = roomAt(p);
+      if (room > clear + 0.3) { clear = room; best = p; }
     }
+    this.pitch = best;
     this.place(target, clear);
+    this.pitch = flat;
     this.want.y = Math.max(this.want.y, heightAt(this.want.x, this.want.z) + 0.8);
   }
 

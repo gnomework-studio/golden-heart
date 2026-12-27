@@ -210,7 +210,7 @@ function printMaterial(): THREE.Material {
         float wob = (texture2D(uNoise, vWP.xz*1.7).b-.5)*min(half_.x,half_.y)*.5;
         float rad = min(half_.x, half_.y)*.8;
         // Runner marks butt up against the next one, so only boot prints get round ends
-        float longer = step(1.4, vSize.y);
+        float longer = step(.9, vSize.y);
         float d = mix(length(max(abs(p)-half_+rad, 0.))-rad*.72, abs(p.x)-half_.x*.62, longer) + wob;
         float w = min(half_.x,half_.y);
         float inside = smoothstep(w*.12, -w*.30, d);
@@ -219,7 +219,7 @@ function printMaterial(): THREE.Material {
         vec2 sun = normalize(uSunDir.xz+1e-4); sun = vec2(dot(sun,vRight), dot(sun,fwd));
         vec2 lean = p/max(half_,vec2(.01)); lean.y *= 1.-longer;
         float side = dot(lean/max(.35,length(lean)), sun);
-        float ends = mix(1., smoothstep(1.,.80,abs(vP.y)), longer);
+        float ends = mix(1., clamp((1.-abs(vP.y))*2., 0., 1.), longer);
         float fade = smoothstep(46., 26., distance(cameraPosition, vWP));
         vec3 dark = uSkyTop*.16 + vec3(.03,.045,.09); vec3 light = uSunCol*.55 + uSkyLow*.6;
         float a = inside*(.42+.20*side) + lip*.16;

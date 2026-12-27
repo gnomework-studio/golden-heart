@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { limb, stride, type LegShape, type Limb } from './creatures';
-import { Kit, type Paint, type Ring } from './kit';
+import { limb, mixHex, stride, type LegShape, type Limb } from './creatures';
+import { Kit, contact, type Paint, type Ring } from './kit';
 import type { AnimalId } from '../world/geography';
 
 export interface Critter { root: THREE.Group; animate: (dt: number, time: number, speed: number) => void }
@@ -22,10 +22,10 @@ interface Build {
 function fourLegged(b: Build): Critter {
   const root = new THREE.Group();
   const trunk = new THREE.Group();
-  root.add(trunk);
+  root.add(trunk, contact(b.front.x * 6, (b.front.z - b.back.z) * 2.6));
   const neck = part(b.head, ...b.neck);
   const legs: Limb[] = [-1, 1, -1, 1].map((side, i) => limb(i < 2 ? b.front : b.back, i < 2, side, b.leg, b.low));
-  trunk.add(new Kit().soft(b.spine, b.coat, { sides: 18, steps: 4, fuzz: 0.035 }).build(), neck, ...legs.map((l) => l.upper));
+  trunk.add(new Kit().soft(b.spine, b.coat, { sides: 22, steps: 5, fuzz: 0.035 }).build(), neck, ...legs.map((l) => l.upper));
   const tail = b.tail && part(b.tail.kit, ...b.tail.at);
   if (tail) trunk.add(tail);
   let phase = Math.random() * 6;
@@ -68,10 +68,11 @@ function owl(): Critter {
   root.add(snag.build());
   const barred: Paint = (t, _u, side) => (Math.sin(t * 34 + side * 3) > 0.2 ? gray : pale);
   const bird = part(new Kit()
-    .soft([[0, -0.02, 0, 0.12, 0.12], [0, 0.12, 0, 0.27, 0.25], [0, 0.36, 0, 0.33, 0.3], [0, 0.6, 0, 0.29, 0.26], [0, 0.78, 0, 0.2, 0.19]], barred, { ref: 'z', sides: 22, steps: 5, fuzz: 0.06 })
+    .soft([[0, -0.02, 0, 0.12, 0.12], [0, 0.12, 0, 0.27, 0.25], [0, 0.36, 0, 0.33, 0.3], [0, 0.6, 0, 0.31, 0.28], [0, 0.8, 0, 0.28, 0.25], [0, 0.95, 0, 0.18, 0.16]], barred, { ref: 'z', sides: 28, steps: 8, fuzz: 0.03 })
+    .ball(0.075, pale, -0.1, 0.02, 0.17, { of: 'fur', sy: 0.7, sz: 1.2 }).ball(0.075, pale, 0.1, 0.02, 0.17, { of: 'fur', sy: 0.7, sz: 1.2 })
     .soft([[-0.27, 0.66, -0.02, 0.05, 0.13], [-0.34, 0.4, -0.05, 0.06, 0.18], [-0.27, 0.08, -0.12, 0.03, 0.09]], barred, { ref: 'z', sides: 10 }).soft([[0.27, 0.66, -0.02, 0.05, 0.13], [0.34, 0.4, -0.05, 0.06, 0.18], [0.27, 0.08, -0.12, 0.03, 0.09]], barred, { ref: 'z', sides: 10 })
     .soft([[0, 0.08, -0.16, 0.13, 0.04], [0, -0.3, -0.24, 0.1, 0.025]], barred, { ref: 'z', sides: 10 }), 0, 2.52, 0);
-  const faceKit = new Kit().soft([[0, -0.18, 0, 0.2, 0.18], [0, 0.0, 0, 0.33, 0.27], [0, 0.18, 0, 0.32, 0.26], [0, 0.34, -0.02, 0.16, 0.14]], (_t, _u, side) => (Math.abs(side) > 0.8 ? 0x6c6670 : gray), { ref: 'z', sides: 22, fuzz: 0.05 });
+  const faceKit = new Kit().soft([[0, -0.18, 0, 0.2, 0.18], [0, 0.0, 0, 0.33, 0.27], [0, 0.18, 0, 0.32, 0.26], [0, 0.34, -0.02, 0.16, 0.14]], (_t, _u, side) => (Math.abs(side) > 0.8 ? 0x6c6670 : gray), { ref: 'z', sides: 28, steps: 6, fuzz: 0.02 });
   for (const e of [-1, 1]) for (let i = 0; i < 4; i++) faceKit.cyl(0.165 - i * 0.037, 0.165 - i * 0.037, 0.012, i % 2 ? 0x77717a : 0xd6d1d4, e * 0.125, 0.08, 0.232 + i * 0.01, { rx: Math.PI / 2, ry: e * 0.22, of: 'fur' }, 20);
   eyes(faceKit, 0.108, 0.1, 0.268, 0.036, 0xffd23c).soft([[0, 0.06, 0.28, 0.022, 0.02], [0, 0.0, 0.31, 0.02, 0.018], [0, -0.05, 0.3, 0.004, 0.004]], 0xe0b84a, { ref: 'z', sides: 8, of: 'skin' })
     .soft([[-0.09, -0.06, 0.25, 0.02, 0.012], [0, -0.09, 0.285, 0.03, 0.012], [0.09, -0.06, 0.25, 0.02, 0.012]], 0xf6f3f2, { sides: 6 });
@@ -120,7 +121,7 @@ function caribou(): Critter {
       coat: (t, up) => (t > 0.66 ? (up > 0.75 ? 0xc9bdb0 : 0xeee7de) : t < 0.05 ? 0xf4efe8 : up < -0.35 ? 0xbfb1a3 : up < 0.0 ? 0x5d4a3e : 0x7f6a5a),
       head, neck: [0, 1.53, 1.07],
       tail: { kit: new Kit().soft([[0, 0, 0, 0.05, 0.05], [0, -0.1, -0.05, 0.05, 0.04], [0, -0.18, -0.05, 0.01, 0.01]], 0xf4efe8, { ref: 'z', sides: 8 }), at: [0, 1.28, -0.78] },
-      front: { top: 1.02, upper: 0.44, lower: 0.58, x: 0.16, z: 0.46, thigh: 0.115, shin: 0.045, paw: 0.062 }, back: { top: 1.04, upper: 0.44, lower: 0.6, x: 0.16, z: -0.56, thigh: 0.145, shin: 0.046, paw: 0.062 },
+      front: { top: 1.02, upper: 0.44, lower: 0.58, x: 0.16, z: 0.46, thigh: 0.14, shin: 0.052, paw: 0.066 }, back: { top: 1.04, upper: 0.44, lower: 0.6, x: 0.16, z: -0.56, thigh: 0.18, shin: 0.054, paw: 0.066 },
       leg: 0x5d4a3e, low: (t) => (t > 0.9 ? 0x2a211e : t > 0.75 ? 0xe0d8ce : 0x4d3d34), pace: 0.7,
     });
   };
@@ -146,7 +147,7 @@ export function makeCritter(id: AnimalId): Critter {
       return fourLegged({
         spine: [[0, 0.14, -0.26, 0.05, 0.05], [0, 0.18, -0.2, 0.135, 0.15], [0, 0.22, -0.07, 0.15, 0.17], [0, 0.23, 0.07, 0.118, 0.135], [0, 0.29, 0.16, 0.085, 0.095], [0, 0.34, 0.19, 0.06, 0.06]], coat: white, head, neck: [0, 0.38, 0.22],
         tail: { kit: new Kit().ball(0.055, 0xffffff, 0, 0, 0, { of: 'fur' }), at: [0, 0.17, -0.3] },
-        front: { top: 0.2, upper: 0.09, lower: 0.12, x: 0.055, z: 0.13, thigh: 0.034, shin: 0.02, paw: 0.026 }, back: { top: 0.15, upper: 0.07, lower: 0.09, x: 0.115, z: -0.1, thigh: 0.085, shin: 0.03, paw: 0.042 }, leg: white, low: white, hop: true,
+        front: { top: 0.2, upper: 0.09, lower: 0.12, x: 0.055, z: 0.13, thigh: 0.034, shin: 0.02, paw: 0.026 }, back: { top: 0.15, upper: 0.07, lower: 0.09, x: 0.1, z: -0.1, thigh: 0.075, shin: 0.04, paw: 0.045 }, leg: white, low: white, hop: true,
       });
     }
     case 'fox': {
@@ -170,13 +171,13 @@ export function makeCritter(id: AnimalId): Critter {
       const head = new Kit().soft([[0, 0, -0.09, 0.08, 0.085], [0, 0.02, 0.0, 0.125, 0.115], [0, 0.0, 0.09, 0.09, 0.085], [0, -0.025, 0.14, 0.055, 0.05], [0, -0.03, 0.17, 0.02, 0.02]], (t, up) => (t > 0.62 || up < -0.3 ? pale : grey), { sides: 18 }).ball(0.018, 0xb06a62, 0, -0.008, 0.172, { of: 'skin' });
       for (const e of [-1, 1]) {
         head.soft([[e * 0.075, 0.085, -0.02, 0.045, 0.02], [e * 0.09, 0.15, -0.025, 0.026, 0.013], [e * 0.098, 0.21, -0.02, 0.007, 0.006], [e * 0.1, 0.28, -0.02, 0.003, 0.003]], (t) => (t > 0.55 ? ink : grey), { ref: 'z', sides: 9 });
-        head.soft([[e * 0.09, 0.0, 0.03, 0.04, 0.04], [e * 0.12, -0.08, 0.03, 0.045, 0.045], [e * 0.11, -0.18, 0.04, 0.006, 0.006]], (t) => (t > 0.8 ? ink : pale), { ref: 'z', fuzz: 0.25, sides: 9 });
+        head.soft([[e * 0.08, 0.05, 0.0, 0.035, 0.06], [e * 0.098, -0.01, 0.015, 0.034, 0.065], [e * 0.09, -0.07, 0.035, 0.022, 0.042], [e * 0.078, -0.115, 0.045, 0.004, 0.006]], (t) => mixHex(mixHex(grey, pale, (t - 0.15) / 0.4), ink, (t - 0.8) / 0.15), { ref: 'z', fuzz: 0.12, sides: 12, steps: 4 });
       }
       eyes(head, 0.058, 0.035, 0.108, 0.017, 0xc9a84a);
       return fourLegged({
         spine: [[0, 0.68, -0.42, 0.06, 0.07], [0, 0.66, -0.34, 0.13, 0.15], [0, 0.63, -0.08, 0.13, 0.15], [0, 0.61, 0.2, 0.135, 0.16], [0, 0.66, 0.36, 0.105, 0.125], [0, 0.72, 0.45, 0.08, 0.085]], coat: spotty, head, neck: [0, 0.76, 0.48],
         tail: { kit: new Kit().soft([[0, 0, 0.02, 0.04, 0.04], [0, 0.01, -0.07, 0.045, 0.045], [0, 0.0, -0.13, 0.03, 0.03]], (t) => (t > 0.6 ? ink : grey), { sides: 9 }), at: [0, 0.7, -0.43] },
-        front: { top: 0.54, upper: 0.24, lower: 0.3, x: 0.08, z: 0.27, thigh: 0.066, shin: 0.034, paw: 0.058 }, back: { top: 0.57, upper: 0.25, lower: 0.32, x: 0.085, z: -0.28, thigh: 0.088, shin: 0.036, paw: 0.062 }, leg: grey, low: pale,
+        front: { top: 0.54, upper: 0.24, lower: 0.3, x: 0.08, z: 0.27, thigh: 0.066, shin: 0.042, paw: 0.06 }, back: { top: 0.57, upper: 0.25, lower: 0.32, x: 0.085, z: -0.28, thigh: 0.088, shin: 0.044, paw: 0.064 }, leg: grey, low: pale,
       });
     }
     case 'caribou': return caribou();

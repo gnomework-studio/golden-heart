@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Kit, materials, type Paint } from './kit';
+import { Kit, contact, materials, type Paint, type Ring } from './kit';
 
 const pivot = (kit: Kit, x: number, y: number, z: number): THREE.Group => {
   const g = kit.build();
@@ -34,7 +34,8 @@ const dusk = (hex: number, k: number): number => {
 export function makeGnome(look: GnomeLook): Gnome {
   const root = new THREE.Group();
   const body = new THREE.Group();
-  root.add(body);
+  const patch = contact(1.25, 1.2);
+  root.add(body, patch);
   const fur = look.trim ?? 0xe9ddc9;
   const { parka, hat: wool } = look;
   const deep = dusk(parka, 0.72);
@@ -123,6 +124,7 @@ export function makeGnome(look: GnomeLook): Gnome {
     squash: (y) => { squash = y; },
     throwArm: () => { swing = 1; },
     animate(dt, time, speed, pose) {
+      patch.visible = pose !== 'air' && pose !== 'glide';
       squash += (1 - squash) * Math.min(1, dt * 10);
       swing = Math.max(0, swing - dt * 3.6);
       const w = 1 / Math.sqrt(squash);
@@ -169,20 +171,28 @@ interface LegShape {
   thigh: number; shin: number; paw: number;
 }
 
+const mixHex = (a: number, b: number, k: number): number => new THREE.Color(a).lerp(new THREE.Color(b), Math.max(0, Math.min(1, k))).getHex();
+const paintAt = (p: Paint, t: number, up: number, side: number): number => (typeof p === 'number' ? p : p(t, up, side));
+
 /** Two-part legs: front ones fold at the wrist, back ones at the hock, as they do on the real animal. */
 function limb(l: LegShape, front: boolean, side: number, coat: Paint, low: Paint, boot?: number): Limb {
   const u = l.upper;
   const d = l.lower;
   const kz = front ? -0.05 * u : 0.24 * u;
-  const upper = pivot(new Kit().soft(
+  // Legs bend fore and aft, so the rings are strung on the sideways axis to keep them from twisting
+  const turned = (r: readonly Ring[]): Ring[] => r.map(([x, y, z, w, h]) => [x, y, z, h, w]);
+  const across = (p: Paint): Paint => (typeof p === 'number' ? p : (t, a, b) => p(t, b, a));
+  const upper = pivot(new Kit().soft(turned(
     front ? [[side * -0.02, u * 0.24, 0, l.thigh * 0.62, l.thigh * 1.0], [0, -u * 0.12, 0, l.thigh * 0.72, l.thigh * 1.0], [0, -u * 0.6, kz * 0.6, l.shin * 1.35, l.shin * 1.6], [0, -u, kz, l.shin * 1.02, l.shin * 1.1]]
-      : [[side * -0.03, u * 0.3, -0.02, l.thigh * 0.7, l.thigh * 1.3], [0, -u * 0.18, 0.03 * u, l.thigh * 0.88, l.thigh * 1.35], [0, -u * 0.62, kz * 0.75, l.thigh * 0.55, l.thigh * 0.8], [0, -u, kz, l.shin * 1.15, l.shin * 1.35]],
-    coat, { sides: 10, ref: 'z' }), side * l.x, l.top, l.z);
+      : [[side * -0.03, u * 0.3, -0.02, l.thigh * 0.7, l.thigh * 1.3], [0, -u * 0.18, 0.03 * u, l.thigh * 0.88, l.thigh * 1.35], [0, -u * 0.62, kz * 0.75, l.thigh * 0.55, l.thigh * 0.8], [0, -u, kz, l.shin * 1.15, l.shin * 1.35]]),
+    across(coat), { sides: 12, ref: 'x', steps: 4 }), side * l.x, l.top, l.z);
   const hock = front ? 0 : -0.62 * u;
-  const lowerKit = new Kit().soft(
+  // The coat carries on over the joint and changes colour further down
+  const shank: Paint = (t, a, b) => mixHex(paintAt(coat, 1, a, b), paintAt(low, t, a, b), (t - 0.12) / 0.3);
+  const lowerKit = new Kit().soft(turned(
     front ? [[0, 0.02, 0, l.shin, l.shin * 1.1], [0, -d * 0.45, 0.004, l.shin * 0.82, l.shin * 0.9], [0, -d * 0.86, 0.0, l.shin * 0.84, l.shin * 0.95], [0, -d * 0.95, 0.02, l.paw * 0.8, l.paw]]
-      : [[0, 0.02, 0, l.shin * 1.1, l.shin * 1.3], [0, -d * 0.26, hock * 0.7, l.shin * 0.82, l.shin * 0.95], [0, -d * 0.4, hock, l.shin * 0.86, l.shin * 1.1], [0, -d * 0.84, hock * 0.86, l.shin * 0.8, l.shin * 0.85], [0, -d * 0.95, hock * 0.82 + 0.02, l.paw * 0.8, l.paw]],
-    low, { sides: 9, ref: 'z' });
+      : [[0, 0.02, 0, l.shin * 1.1, l.shin * 1.3], [0, -d * 0.26, hock * 0.7, l.shin * 0.82, l.shin * 0.95], [0, -d * 0.4, hock, l.shin * 0.86, l.shin * 1.1], [0, -d * 0.84, hock * 0.86, l.shin * 0.8, l.shin * 0.85], [0, -d * 0.95, hock * 0.82 + 0.02, l.paw * 0.8, l.paw]]),
+    across(shank), { sides: 10, ref: 'x', steps: 5 }).ball(l.shin * 1.12, paintAt(coat, 1, 0, 0), 0, 0, 0, { of: 'fur' });
   const pz = front ? 0.025 : hock * 0.82 + 0.03;
   if (boot === undefined) lowerKit.ball(l.paw, typeof low === 'number' ? low : low(1, 0, 0), 0, -d + l.paw * 0.55, pz, { sy: 0.62, sz: 1.35, of: 'fur' });
   else lowerKit.soft([[0, -d * 0.7, pz - 0.02, l.shin * 1.2, l.shin * 1.25], [0, -d * 0.84, pz - 0.01, l.paw * 0.95, l.paw * 1.0], [0, -d + 0.02, pz + 0.01, l.paw * 1.08, l.paw * 1.4]], boot, { of: 'cloth', sides: 9, ref: 'z' }).box(l.paw * 2.0, 0.018, l.paw * 2.0, 0x2a2630, 0, -d * 0.74, pz - 0.015, { of: 'cloth' });
@@ -220,13 +230,11 @@ export function makeDog(look: DogLook): Dog {
   const mid = blend(0.45);
   const body: Paint = (t, up, side) => {
     const edge = -0.12 + Math.sin(t * 23 + Math.sign(side) * 1.3) * 0.1 + (t > 0.72 ? 0.25 : 0);
-    return up > edge + 0.22 ? coat : up > edge - 0.08 ? mid : mask;
+    return mixHex(mask, coat, (up - edge + 0.12) / 0.42);
   };
   trunk.add(
     new Kit()
-      .soft([[0, 0.74, -0.6, 0.07, 0.08], [0, 0.715, -0.5, 0.15, 0.165], [0, 0.695, -0.3, 0.155, 0.17], [0, 0.69, -0.08, 0.15, 0.175], [0, 0.665, 0.16, 0.18, 0.225], [0, 0.665, 0.36, 0.18, 0.23], [0, 0.77, 0.48, 0.165, 0.185], [0, 0.88, 0.55, 0.15, 0.15], [0, 0.95, 0.57, 0.12, 0.12]], body, { sides: 20, steps: 4, fuzz: 0.035 })
-      // Ruff
-      .soft([[0, 0.72, 0.38, 0.18, 0.2], [0, 0.8, 0.47, 0.195, 0.195], [0, 0.89, 0.535, 0.17, 0.16]], (_t, up) => (up > 0.25 ? coat : mask), { sides: 18, fuzz: 0.14 })
+      .soft([[0, 0.74, -0.6, 0.07, 0.08], [0, 0.715, -0.5, 0.15, 0.165], [0, 0.695, -0.3, 0.155, 0.17], [0, 0.69, -0.08, 0.15, 0.175], [0, 0.665, 0.16, 0.18, 0.225], [0, 0.665, 0.36, 0.18, 0.23], [0, 0.755, 0.47, 0.185, 0.21], [0, 0.86, 0.54, 0.178, 0.178], [0, 0.95, 0.575, 0.145, 0.14], [0, 1.0, 0.59, 0.1, 0.1]], body, { sides: 24, steps: 5, fuzz: 0.05 })
       // X-back harness and tug
       .soft([[0, 0.665, 0.265, 0.19, 0.236], [0, 0.665, 0.315, 0.192, 0.238]], harness, { of: 'cloth', sides: 20, steps: 1 })
       .bar(-0.155, 0.8, 0.28, 0, 0.885, 0.0, 0.021, harness, { of: 'cloth' }).bar(0.155, 0.8, 0.28, 0, 0.885, 0.0, 0.021, harness, { of: 'cloth' })
@@ -253,14 +261,14 @@ export function makeDog(look: DogLook): Dog {
   }
   const head = pivot(headKit, 0, 1.0, 0.625);
   const tail = pivot(
-    new Kit().soft([[0, -0.02, 0.03, 0.04, 0.045], [0, 0.07, -0.1, 0.062, 0.07], [0, 0.2, -0.16, 0.085, 0.09], [0, 0.32, -0.1, 0.088, 0.092], [0, 0.36, 0.02, 0.066, 0.068], [0, 0.32, 0.1, 0.012, 0.012]], (t, up) => (t > 0.82 ? mask : up < -0.35 && t > 0.2 ? mask : coat), { fuzz: 0.2, sides: 14, steps: 4 }),
+    new Kit().soft([[0, -0.04, 0.08, 0.05, 0.05], [0, 0.03, -0.05, 0.058, 0.06], [0, 0.14, -0.13, 0.072, 0.074], [0, 0.27, -0.16, 0.082, 0.082], [0, 0.4, -0.13, 0.078, 0.078], [0, 0.5, -0.05, 0.055, 0.055], [0, 0.545, 0.04, 0.01, 0.01]], (t) => mixHex(coat, mask, (t - 0.6) / 0.28), { fuzz: 0.12, sides: 14, steps: 5, ref: 'x' }),
     0, 0.77, -0.56,
   );
   const shape = { top: 0.6, upper: 0.26, lower: 0.34, x: 0.115, thigh: 0.082, shin: 0.041, paw: 0.05 };
   const low: Paint = (t) => (t < 0.35 ? mid : mask);
   const legs = [[-1, 0.33, 1], [1, 0.33, 1], [-1, -0.42, 0], [1, -0.42, 0]].map(([side, z, f]) => limb({ ...shape, z: z - (f ? 0 : 0.02), top: f ? 0.6 : 0.62, lower: f ? 0.34 : 0.36, thigh: f ? 0.088 : 0.1 }, f === 1, side, (_t, _u, s2) => (s2 * side > -0.3 ? mid : mask), low, harness));
   trunk.add(head, tail, ...legs.map((l) => l.upper));
-  root.add(trunk);
+  root.add(trunk, contact(0.8, 1.7));
 
   let phase = Math.random() * 6;
   let going = 0;
@@ -341,20 +349,21 @@ export function makeMoose(): { root: THREE.Group; animate: (dt: number, speed: n
   const root = new THREE.Group();
   const coat: Paint = (_t, up) => (up > 0.55 ? 0x5e4333 : up < -0.5 ? dark : hide);
   root.add(new Kit()
-    .soft([[0, 2.42, -1.42, 0.2, 0.24], [0, 2.36, -1.2, 0.42, 0.5], [0, 2.34, -0.7, 0.52, 0.62], [0, 2.32, -0.1, 0.58, 0.74], [0, 2.46, 0.45, 0.54, 0.84], [0, 2.62, 0.82, 0.42, 0.68], [0, 2.72, 1.15, 0.3, 0.44], [0, 2.86, 1.5, 0.22, 0.32]], coat, { sides: 22, steps: 4, fuzz: 0.03 })
+    .soft([[0, 2.42, -1.42, 0.2, 0.24], [0, 2.36, -1.2, 0.42, 0.5], [0, 2.34, -0.7, 0.52, 0.62], [0, 2.32, -0.1, 0.58, 0.74], [0, 2.52, 0.42, 0.54, 0.92], [0, 2.68, 0.8, 0.42, 0.74], [0, 2.72, 1.15, 0.3, 0.44], [0, 2.86, 1.5, 0.22, 0.32]], coat, { sides: 22, steps: 4, fuzz: 0.03 })
     .soft([[0, 2.98, 0.0, 0.1, 0.1], [0, 3.16, 0.42, 0.16, 0.2], [0, 3.1, 0.85, 0.12, 0.14], [0, 3.08, 1.25, 0.07, 0.07]], 0x6b5040, { fuzz: 0.2, sides: 12 })
     .soft([[0, 2.44, -1.42, 0.05, 0.05], [0, 2.26, -1.52, 0.05, 0.04]], dark, { sides: 8, ref: 'z' }).build());
   const head = pivot(new Kit()
-    .soft([[0, 0.1, -0.2, 0.2, 0.24], [0, 0.12, 0.05, 0.23, 0.25], [0, 0.0, 0.34, 0.17, 0.21], [0, -0.18, 0.64, 0.165, 0.21], [0, -0.32, 0.88, 0.225, 0.25], [0, -0.5, 1.04, 0.2, 0.19], [0, -0.6, 1.1, 0.06, 0.05]], (t, up) => (t > 0.72 ? pale : up > 0.2 ? 0x5e4333 : hide), { sides: 18, steps: 4 })
+    .soft([[0, 0.1, -0.2, 0.2, 0.24], [0, 0.12, 0.05, 0.23, 0.25], [0, 0.02, 0.32, 0.165, 0.2], [0, -0.1, 0.56, 0.135, 0.175], [0, -0.22, 0.8, 0.185, 0.225], [0, -0.38, 1.0, 0.215, 0.24], [0, -0.55, 1.1, 0.16, 0.15], [0, -0.64, 1.12, 0.04, 0.04]], (t, up) => (t > 0.72 ? pale : up > 0.2 ? 0x5e4333 : hide), { sides: 18, steps: 4 })
     .soft([[0, -0.1, 0.08, 0.05, 0.08], [0, -0.42, 0.1, 0.07, 0.09], [0, -0.7, 0.14, 0.02, 0.02]], dark, { ref: 'z', fuzz: 0.25, sides: 10 })
     .ball(0.034, 0x0f0a09, -0.19, 0.1, 0.24, { of: 'skin' }).ball(0.034, 0x0f0a09, 0.19, 0.1, 0.24, { of: 'skin' })
-    .ball(0.035, dark, -0.09, -0.38, 1.1, { of: 'skin' }).ball(0.035, dark, 0.09, -0.38, 1.1, { of: 'skin' })
+    .ball(0.035, dark, -0.1, -0.36, 1.19, { of: 'skin' }).ball(0.035, dark, 0.1, -0.36, 1.19, { of: 'skin' })
     .soft([[-0.17, 0.26, -0.06, 0.07, 0.05], [-0.38, 0.42, -0.1, 0.1, 0.045], [-0.6, 0.5, -0.12, 0.015, 0.015]], hide, { ref: 'z', sides: 10 })
     .soft([[0.17, 0.26, -0.06, 0.07, 0.05], [0.38, 0.42, -0.1, 0.1, 0.045], [0.6, 0.5, -0.12, 0.015, 0.015]], hide, { ref: 'z', sides: 10 }), 0, 2.96, 1.55);
   root.add(head);
   const low: Paint = (t) => (t < 0.16 ? hide : t > 0.93 ? 0x1c1412 : pale);
   const legs = [[-1, 0.62, 1], [1, 0.62, 1], [-1, -1.05, 0], [1, -1.05, 0]].map(([side, z, f]) => limb({ top: 2.0, upper: 0.94, lower: 1.06, x: 0.29, z, thigh: f ? 0.22 : 0.27, shin: 0.085, paw: 0.1 }, f === 1, side, hide, low));
   legs.forEach((l) => root.add(l.upper));
+  root.add(contact(2.2, 4.2));
   let phase = 0;
   let going = 0;
   let clock = Math.random() * 20;
@@ -423,4 +432,4 @@ export const snowballMesh = (): THREE.Mesh => {
   return m;
 };
 
-export { limb, stride, type Limb, type LegShape };
+export { limb, mixHex, stride, type Limb, type LegShape };

@@ -476,7 +476,7 @@ export class Game {
     const cx = Math.cos(p.yaw);
     const sz = -Math.sin(p.yaw);
     for (const o of p.sledding ? [-0.36, 0.36] : p.skiing ? [-0.17, 0.17] : [((this.saveTimer * 97) & 1) ? 0.15 : -0.15]) {
-      this.tracks.stamp(p.pos.x + cx * o, p.pos.z + sz * o, p.yaw, p.sledding ? 0.12 : p.skiing ? 0.09 : 0.25, p.riding ? 0.62 + p.speed * 0.055 : 0.4);
+      this.tracks.stamp(p.pos.x + cx * o, p.pos.z + sz * o, p.yaw, p.sledding ? 0.12 : p.skiing ? 0.09 : 0.25, p.riding ? 1.35 : 0.4);
     }
   }
 

@@ -46,7 +46,7 @@ function detailed(mat: THREE.MeshStandardMaterial, ice: boolean): THREE.MeshStan
         vec3 an = abs(vON);
         vec2 fuv = an.y > max(an.x,an.z) ? vOP.xz : an.x > an.z ? vOP.zy : vOP.xy;
         vec4 n0 = texture2D(uNoise, (vOP.xz+vOP.y*.7)*.057);
-        vec4 n1 = texture2D(uNoise, fuv*.42+n0.ba*.6), n2 = texture2D(uNoise, mat2(.8,.6,-.6,.8)*fuv*1.1+.37+n0.gb*.9);
+        vec4 n1 = texture2D(uNoise, fuv*.42+vec2(n0.b,-n0.b)*.6), n2 = texture2D(uNoise, mat2(.8,.6,-.6,.8)*fuv*1.1+.37+vec2(-n0.b,n0.b)*.9);
         float code = floor(vKind.x+.5); bool settles = code > 15.5; int kind = int(code - (settles ? 16. : 0.));
         vec3 wn0 = inverseTransformDirection(normalize(vNormal), viewMatrix);
         gS = vec2(0.); gRim = 0.; gRough = .86;
@@ -87,14 +87,14 @@ function detailed(mat: THREE.MeshStandardMaterial, ice: boolean): THREE.MeshStan
             float tuft = texture2D(uNoise, vec2(dot(vOP,vec3(2.6,.9,.4)), dot(vOP,vec3(.4,1.1,.75))*.9)).b*.6 + texture2D(uNoise, vOP.xz*vec2(6.,1.6)+vOP.y*2.).b*.4;
             base *= .66+.68*tuft; gS = (n2.xy-.5)*.55; gRim = .55; gRough = 1.;
           }
-          else if (kind == 7) { base *= .84+.3*n2.b; gS = (n1.xy-.5)*.5+(n2.xy-.5)*.22; gRim = .16; gRough = 1.; }
+          else if (kind == 7) { float felt = texture2D(uNoise, fuv*5.3).a; base *= .90+.10*n0.b+.10*felt*close; gS = (texture2D(uNoise, fuv*3.1).xy-.5)*.16; gRim = .16; gRough = 1.; }
           else if (kind == 8) {
             float a = atan(vOP.x, vOP.z)*11.; float r = vOP.y*30.;
             float loop1 = abs(sin(a+sin(r)*.35)); base *= .66+.44*loop1*(.8+.2*sin(r*2.)); gRim = .26; gRough = 1.;
           }
           else { gRim = .12; gRough = .7; base *= .95+.1*n2.b; }
           // Snow settles on ledges, thin at first and broken at its edges.
-          gSnow = settles ? smoothstep(.50,.62, wn0.y+(n1.b-.5)*.34) : (kind==2||kind==3||kind==5) ? smoothstep(.80,.97, wn0.y+(n2.b-.5)*.5)*.72 : 0.;
+          gSnow = settles ? smoothstep(.50,.62, wn0.y+(n1.b-.5)*.34) : kind==2 ? smoothstep(.72,1.22, wn0.y+(n2.b-.5)*.6)*.85 : (kind==3||kind==5) ? smoothstep(.80,.97, wn0.y+(n2.b-.5)*.5)*.72 : 0.;
           base = mix(base, vec3(.93,.95,1.)*(.9+.14*n1.b), gSnow);
           gRim *= 1.-gSnow; gRough = mix(gRough, 1., gSnow);
           diffuseColor.rgb = base;`}`)
@@ -265,8 +265,8 @@ export class Kit {
   }
 
   /** A soft body made of rings. See `loft`. */
-  soft(rings: readonly Ring[], paint: Paint, o: PartOptions & { sides?: number; steps?: number; ref?: 'y' | 'z'; fuzz?: number } = {}): this {
-    return this.add(loft(rings, paint, o.sides, o.steps, o.ref === 'z' ? V(0, 0, 1) : V(0, 1, 0), o.fuzz), 0xffffff, 0, 0, 0, { of: 'fur', ...o });
+  soft(rings: readonly Ring[], paint: Paint, o: PartOptions & { sides?: number; steps?: number; ref?: 'x' | 'y' | 'z'; fuzz?: number } = {}): this {
+    return this.add(loft(rings, paint, o.sides, o.steps, o.ref === 'z' ? V(0, 0, 1) : o.ref === 'x' ? V(1, 0, 0) : V(0, 1, 0), o.fuzz), 0xffffff, 0, 0, 0, { of: 'fur', ...o });
   }
 
   /** A ragged fur or knitted roll, lying flat unless turned. */
@@ -347,20 +347,28 @@ export class Kit {
 
   /** A slab-sided column, for tors: squared off, bedded, a little out of true. */
   slab(half: number, h: number, color: number, x: number, y: number, z: number, seed: number, snow: boolean): this {
-    const geo = new THREE.CylinderGeometry(1, 1, h, 28, 5).translate(0, h / 2, 0);
+    const rows = Math.max(3, Math.round(h / 0.34));
+    const geo = new THREE.CylinderGeometry(1, 1, h, 72, rows).translate(0, h / 2, 0);
     const p = geo.attributes.position;
+    // Bedding cracks at uneven heights, each running a little out of level
+    const beds = Array.from({ length: Math.ceil(h / 1.5) }, (_, i) => (i + 0.35 + 0.5 * Math.abs(Math.sin(seed * 3.1 + i * 2.7))) * 1.5);
     for (let i = 0; i < p.count; i++) {
       const px = p.getX(i);
       const pz = p.getZ(i);
-      const a = Math.atan2(pz, px);
       const m = Math.hypot(px, pz);
-      const t = p.getY(i) / h;
+      const a = Math.atan2(pz, px);
+      const py = p.getY(i);
       const square = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))) ** 0.72;
-      const wob = 1 + 0.05 * Math.sin(a * 3 + seed) + 0.035 * Math.sin(a * 7 + seed * 2 + t * 5) + 0.03 * Math.sin(t * 9 + a * 2 + seed);
-      const edge = t > 0.99 ? 0.94 : t < 0.01 ? 0.96 : 1;
-      p.setXYZ(i, px === 0 && m === 0 ? 0 : Math.cos(a) * m * half * square * wob * edge, p.getY(i), Math.sin(a) * m * half * square * wob * edge);
+      let wob = 1 + 0.07 * Math.sin(a * 2 + seed + py * 0.35) + 0.035 * Math.sin(a * 5 + seed * 2 - py * 0.9) + 0.018 * Math.sin(py * 2.3 + a * 4 + seed) + 0.012 * Math.sin(a * 13 + py * 2.9);
+      for (const b of beds) wob -= 0.11 * Math.exp(-(((py - b - 0.16 * Math.sin(a + seed + b)) / 0.13) ** 2));
+      // Upright joints, where whole faces have dropped away
+      for (let c = 0; c < 4; c++) { const da = Math.atan2(Math.sin(a - c * 1.7 - seed - 0.12 * Math.sin(py * 0.7 + c)), Math.cos(a - c * 1.7 - seed - 0.12 * Math.sin(py * 0.7 + c))); wob -= 0.09 * Math.exp(-((da / 0.1) ** 2)) * Math.max(0, Math.sin(py * 0.55 + c * 2.1 + seed)); }
+      const top = 1 - 0.14 * Math.max(0, 1 - (h - py) / 0.3) ** 2;
+      const out = m < 0.01 ? 0 : half * square * wob * top;
+      p.setXYZ(i, Math.cos(a) * m * out, py, Math.sin(a) * m * out);
     }
-    return this.add(geo, color, x, y, z, { of: 'rock', snow, flat: true });
+    geo.computeVertexNormals();
+    return this.add(geo, color, x, y, z, { of: 'rock', snow });
   }
 
   /** A solid with the given end profile (z, y), running along x. */
@@ -506,4 +514,18 @@ export function signFace(title: string, sub: string, w: number, h: number, bg = 
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map, roughness: 0.8 }));
+}
+
+let contactMat: THREE.ShaderMaterial | null = null;
+/** The soft dark patch where something heavy meets the snow. */
+export function contact(w: number, l: number, z = 0): THREE.Mesh {
+  contactMat ??= new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+    vertexShader: 'varying vec2 vP; void main(){ vP = uv*2.-1.; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: 'varying vec2 vP; void main(){ float k = max(0., 1.-dot(vP,vP)); gl_FragColor = vec4(.05,.07,.17, k*k*.46); }',
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2), contactMat);
+  mesh.position.set(0, 0.035, z);
+  mesh.renderOrder = 1;
+  return mesh;
 }

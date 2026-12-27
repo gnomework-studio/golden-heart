@@ -121,7 +121,7 @@ export function buildLandmarks(col: Collision, halos: Halos): Landmarks {
     // Rafter ends and bargeboards
     for (const e of [-1, 1]) for (const f of [-1, 1]) k.bar(e * (w / 2 + 0.56), 2.78, f * (d / 2 + 0.86), e * (w / 2 + 0.56), 4.84, 0, 0.075, dim(roof, 1.25), { of: 'wood' });
     for (const f of [-1, 1]) k.cyl(0.13, 0.13, w + 1.3, bark(0.3), 0, 2.84 - (w + 1.3) / 2, f * (d / 2 + 0.55), { rz: Math.PI / 2, of: 'wood' }, 8);
-    k.roofSnow(w + 1.3, 2.05, d + 1.85, 0, 2.8, 0, 0.46, r() * 9);
+    k.roofSnow(w + 1.3, 2.05, d + 1.85, 0, 2.8, 0, 0.62, r() * 9);
     k.bank(w + 0.35, d + 0.35, 0.42, 0.85);
     // Door: planks, strap hinges, a wreath
     const dx = -w * 0.18;
@@ -234,7 +234,7 @@ export function buildLandmarks(col: Collision, halos: Halos): Landmarks {
     k.cyl(0.85, 1.0, 0.45, 0x7b7487, 0, 0, 0, { of: 'rock', snow: true }, 20).cyl(0.55, 0.72, 0.5, 0x6d6677, 0, 0.45, 0, { of: 'rock', snow: true }, 20);
     for (let i = 0; i < 13; i++) k.stone(0.27 + (i % 3) * 0.05, i % 2 ? 0x857d8c : 0x6d6673, Math.cos(i * 0.483) * 0.92, 0.14 + (i % 2) * 0.08, Math.sin(i * 0.483) * 0.92, i + x, {}, 2);
     k.cyl(0.16, 0.2, 0.9, LOG_DARK, 0, 0.95);
-    k.of('metal').cyl(0.62, 0.42, 0.14, 0xc79a4b, 0, 1.8, 0, undefined, 6).cone(0.78, 0.5, 0xc79a4b, 0, 3.2, 0, undefined, 6).cyl(0.66, 0.66, 0.08, 0xc79a4b, 0, 3.17, 0, undefined, 6).ball(0.09, 0xc79a4b, 0, 3.98, 0).of().ball(0.56, SNOW, 0, 3.4, 0, { sy: 0.62 });
+    k.of('metal').cyl(0.62, 0.42, 0.14, 0xc79a4b, 0, 1.8, 0, undefined, 6).cone(0.78, 0.5, 0xc79a4b, 0, 3.2, 0, undefined, 6).cyl(0.66, 0.66, 0.08, 0xc79a4b, 0, 3.17, 0, undefined, 6).cyl(0.05, 0.08, 0.3, 0xc79a4b, 0, 3.62, 0).ball(0.1, 0xc79a4b, 0, 3.94, 0).of().ball(0.56, SNOW, 0, 3.4, 0, { sy: 0.62 });
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
       k.bar(Math.cos(a) * 0.55, 1.9, Math.sin(a) * 0.55, Math.cos(a) * 0.62, 3.22, Math.sin(a) * 0.62, 0.035, 0xc79a4b, { of: 'metal' });
@@ -333,6 +333,8 @@ export function buildLandmarks(col: Collision, halos: Halos): Landmarks {
     for (const s of [-1, 0, 1]) k.box(0.28, 0.32, len, 0x4a3a38, s * (BRIDGE.halfWidth - 0.3), -0.42, 0, { of: 'wood' });
     const planks = rng(41);
     for (let i = 0; i < len / 0.36; i++) k.box(BRIDGE.halfWidth * 2 + planks() * 0.14, 0.11, 0.33, dim(0x8b6a54, 0.8 + planks() * 0.35), 0, -0.115, -len / 2 + 0.18 + i * 0.36, { of: 'wood', ry: (planks() - 0.5) * 0.012 });
+    // Packed snow down the middle, with the boards showing through at the sides
+    k.soft(Array.from({ length: 40 }, (_, i) => [(planks() - 0.5) * 0.12, -0.02, -len / 2 - 0.3 + (i * (len + 0.6)) / 39, 1.28 + planks() * 0.2, 0.03] as const), SNOW, { of: 'snow', sides: 16, steps: 4 });
     // Snow swept to the edges by boots and paws
     for (const s of [-1, 1]) k.soft(Array.from({ length: 13 }, (_, i) => [s * (BRIDGE.halfWidth - 0.32 - planks() * 0.12), -0.01, -len / 2 + (i * len) / 12, 0.26 + planks() * 0.16, 0.09 + planks() * 0.05] as const), SNOW, { of: 'snow', sides: 10 });
     for (const s of [-1, 1]) {
@@ -349,7 +351,9 @@ export function buildLandmarks(col: Collision, halos: Halos): Landmarks {
     }
     col.addBox({ minX: BRIDGE.x - 3, maxX: BRIDGE.x + 3, minZ: BRIDGE.minZ, maxZ: BRIDGE.maxZ, minY: BRIDGE.top - 0.42, maxY: BRIDGE.top, seeThrough: true });
     for (const pz of [riverZ(16) - 9, riverZ(16) + 9]) {
-      k.at(BRIDGE.x, 0, pz).box(4.4, 3.4, 0.9, 0x8d8a92, 0, -1.6, 0, { of: 'rock' });
+      // Cast concrete, a little wider at the foot, with drift and broken ice heaped round it
+      k.at(BRIDGE.x, 0, pz).box(4.4, 3.4, 0.9, 0x9a979c, 0, -1.6, 0).box(4.7, 0.34, 1.16, 0x918e94, 0, 1.46, 0).box(4.8, 1.2, 1.3, 0x8b888e, 0, heightAt(BRIDGE.x, pz) - 0.85, 0);
+      k.bank(4.8, 1.3, 0.42, 0.95, 0, heightAt(BRIDGE.x, pz) + 0.02, 0);
       wall(BRIDGE.x, pz, 4.4, 0.9, 3, -1.2, true);
     }
     finish(k);
@@ -776,14 +780,12 @@ export function buildLandmarks(col: Collision, halos: Halos): Landmarks {
     const k = new Kit();
     const base = TOR.base - 1.5;
     const rock = (x: number, z: number, half: number, top: number, tone: number, turn: number) => {
-      // Weathered into slabs, so each column is a stack that doesn't quite line up
-      const n = Math.max(1, Math.round((top - base) / 2.4));
-      const h = (top - base) / n;
-      for (let j = 0; j < n; j++) k.at(x, base + j * h, z, Math.sin(j * 2.3 + x) * 0.05).slab(half * (1.05 + (j % 2) * 0.05), h, j % 2 ? tone : dim(tone, 0.9), 0, 0, 0, x + j * 1.7 + turn, true);
+      // One mass, bedded and cracked by frost, not a stack
+      k.at(x, base, z).slab(half * 1.08, top - base, tone, 0, 0, 0, x * 1.7 + turn, true);
       col.addBox({ minX: x - half, maxX: x + half, minZ: z - half, maxZ: z + half, minY: base, maxY: top, seeThrough: true });
     };
-    rock(TOR.x, TOR.z, TOR.half, TOR.top, 0x8c8187, 0.3);
-    LEDGES.forEach((l, i) => rock(l.x, l.z, l.half, l.top, i % 2 ? 0x9a8f92 : 0x857b84, i * 0.8));
+    rock(TOR.x, TOR.z, TOR.half, TOR.top, 0x8f8a8e, 0.3);
+    LEDGES.forEach((l, i) => rock(l.x, l.z, l.half, l.top, i % 2 ? 0x98939a : 0x89848a, i * 0.8));
     for (const [rx, rz, s] of [[193, -183, 2.2], [219, -168, 2.6], [221, -190, 1.9]] as const) {
       const y = g(rx, rz);
       k.at(rx, y, rz, rx).slab(s * 0.75, s * 1.5, 0x857b84, 0, -0.5, 0, rx, true).slab(s * 0.66, s * 1.1, 0x7b727a, 0.12, s * 1.5 - 0.5, 0, rx + 3, true).stone(s * 0.95, 0x9a8f92, 0.2, s * 2.55, 0, rx, { sy: 0.6 });

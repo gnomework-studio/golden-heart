@@ -132,7 +132,8 @@ function terrainMaterial(map: THREE.Texture): THREE.Material {
         snow *= mix(vec3(1.), vec3(.86,.89,.95), wood*(1.-bed)*.55);
 
         // Ice: the river is mostly drifted over, with dark windows blown clear.
-        float shore = 12.2 + (nBig.b-.5)*3.4 + (nMid.b-.5)*1.4;
+        vec4 nEdge = texture2D(uNoise, vW.xz*vec2(.95,.38)+nMid.xy*.25);
+        float shore = 12.2 + (nBig.b-.5)*3.4 + (nMid.b-.5)*1.4 + (nEdge.b-.5)*.5;
         float river = smoothstep(shore+.25, shore-.25, riverD);
         float still = smoothstep(.42,.58, map4.g*inside + (nMid.b-.5)*.25);
         gIce = max(river, still);
@@ -140,8 +141,9 @@ function terrainMaterial(map: THREE.Texture): THREE.Material {
         diffuseColor.rgb = snow;
         if (gIce > .003) {
           vec2 iuv = vW.xz;
-          float blown = texture2D(uNoise, iuv*vec2(.0085,.0145)+.31).b*.62 + nBig.b*.24 + nMid.b*.2;
-          float bare = smoothstep(.485,.525, blown + still*.075);
+          float blown = texture2D(uNoise, iuv*vec2(.0085,.0145)+.31).b*.62 + nBig.b*.24 + nMid.b*.16 + (nEdge.b-.5)*.05 + .02;
+          float edgeW = max(.010, fwidth(blown)*.8);
+          float bare = smoothstep(.505-edgeW,.505+edgeW, blown + still*.075);
           vec3 view = normalize(vW - cameraPosition);
           // Look down through the ice: cracks and bubbles sit at different depths, so they slide past each other.
           vec2 deep = view.xz/max(.18,-view.y);
@@ -165,7 +167,9 @@ function terrainMaterial(map: THREE.Texture): THREE.Material {
           diffuseColor.rgb = mix(snow, ice, show);
           tilt = mix(tilt, (nMid.xy-.5)*.05 + (nBig.xy-.5)*.03, show);
           // A lip of snow where a drift ends on bare ice
-          diffuseColor.rgb *= 1. - .22*show*smoothstep(.55,.50,blown+still*.075);
+          diffuseColor.rgb *= 1. - .34*show*smoothstep(.535,.505,blown+still*.075);
+          // The drift stands a little proud of the ice: a bright rim along its edge
+          diffuseColor.rgb += (1.-show)*.10*smoothstep(.475,.503,blown+still*.075);
           gRough = mix(1., .34, show);
           gIce = show;
         } else gIce = 0.;
@@ -186,18 +190,22 @@ function terrainMaterial(map: THREE.Texture): THREE.Material {
 
         // Hoarfrost: loose crystals, each flashing from its own narrow angle.
         gSpark = vec3(0.);
+        float grain = fwidth(vW.x);
         if (dist < 46. && gIce < .99) for (int k=0;k<2;k++){
           float cell = k==0 ? 15. : 5.;
           vec2 q = vW.xz*cell; vec2 id = floor(q);
-          float r = h21(id+float(k)*31.7), r2 = h21(id+11.9), r3 = h21(id+4.4);
+          float r = h21(id+float(k)*31.7);
+          if (r < (k==0?.55:.72)) continue;
+          float r2 = h21(id+11.9), r3 = h21(id+4.4);
           vec2 off = fract(q)-vec2(.2+.6*r2,.2+.6*r3);
-          float size = max(.055, fwidth(q.x)*.8);
+          float size = max(.055, grain*cell*.8);
           float dotS = smoothstep(size, size*.3, length(off));
+          if (dotS <= 0.) continue;
           vec3 v = normalize(cameraPosition-vW);
           vec3 facet = normalize(vec3(r2-.5, .55, r3-.5)*2.);
           float hit = pow(max(0., dot(facet, normalize(v+normalize(uSunDir)))), 90.) + pow(max(0., sin(r*70.+dot(v,vec3(29.,13.,23.)))), 60.)*.5;
           float range = k==0 ? smoothstep(15.,5.,dist) : smoothstep(46.,16.,dist)*smoothstep(7.,14.,dist);
-          gSpark += step(k==0?.55:.72,r)*dotS*hit*range*(.7+.6*vec3(r2,.6,r3));
+          gSpark += dotS*hit*range*(.7+.6*vec3(r2,.6,r3));
         }
         gSpark *= (1.-gIce)*(1.-bed*.6)*(1.-occl);
         gNormal = vec3(tilt.x, 0., tilt.y);`)
@@ -236,6 +244,7 @@ export function makeTerrain(col: Collision, trees: readonly Tree[]): THREE.Group
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = shadow;
+    mesh.renderOrder = 2; // After whatever stands on it, so hidden snow is never worked out
     group.add(mesh);
   };
   lay(new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, seg, seg).rotateX(-Math.PI / 2), heightAt, true);

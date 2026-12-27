@@ -34,7 +34,7 @@ const SKY_BASE = `
  * README), magnified the way a long lens would: Hayes, Hess and Deborah to the southeast, and
  * Denali by itself, far off to the southwest.
  */
-const RANGE = { from: -10, to: 190, low: 0.2, high: 10.2, foot: -14 };
+const RANGE = { from: -10, to: 190, low: 0.2, high: 7.8, foot: -14 };
 function makeRange(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
   const pos: number[] = [];
   const uv: number[] = [];
@@ -60,10 +60,10 @@ function makeRange(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
   blank.needsUpdate = true;
   const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide, fog: false,
-    uniforms: { uMap: { value: blank }, uTop: { value: null }, uHorizon: { value: null }, uGlow: { value: null }, uSun: { value: null }, uSunCol: { value: null }, uSkyCol: { value: null }, uClear: { value: 0 }, uAurora: { value: 0 } },
+    uniforms: { uNoise: env.uNoise, uMap: { value: blank }, uTop: { value: null }, uHorizon: { value: null }, uGlow: { value: null }, uSun: { value: null }, uSunCol: { value: null }, uSkyCol: { value: null }, uClear: { value: 0 }, uAurora: { value: 0 } },
     vertexShader: 'varying vec2 vU; varying vec3 vDir; void main(){ vU=uv; vDir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
     fragmentShader: `
-      varying vec2 vU; varying vec3 vDir; uniform sampler2D uMap; uniform vec3 uTop,uHorizon,uGlow,uSun,uSunCol,uSkyCol; uniform float uClear,uAurora; ${SKY_BASE}
+      varying vec2 vU; varying vec3 vDir; uniform sampler2D uMap; uniform vec3 uTop,uHorizon,uGlow,uSun,uSunCol,uSkyCol; uniform float uClear,uAurora; uniform sampler2D uNoise; ${SKY_BASE}
       void main(){
         float v = clamp(vU.y, .012, .988);
         vec3 a = texture2D(uMap, vec2(vU.x, .5+v*.5)).rgb, b = texture2D(uMap, vec2(vU.x, v*.5)).rgb;
@@ -75,12 +75,29 @@ function makeRange(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
         vec3 d = normalize(vDir);
         float toSun = max(0., dot(d,uSun));
         vec3 air = skyBase(d,uTop,uHorizon) + uGlow*pow(toSun,6.)*.22;
-        vec3 col = b.r*(uSunCol*lit*.62 + uSkyCol*(.26+.22*n.y) + vec3(.1,.6,.35)*uAurora*.05);
+        vec3 col = b.r*(uSunCol*pow(lit,1.25)*.98 + uSkyCol*(.20+.16*n.y) + vec3(.1,.6,.35)*uAurora*.05);
         float haze = 1.-exp(-(b.g*b.g*1.1+.12)*mix(5.,.85,uClear));
-        haze = max(haze, 1.-smoothstep(-.5,.3,vU.y)*.72);
-        col = mix(mix(uSkyCol*.30, uHorizon, .4), col, smoothstep(.0,.10,vU.y));
-        if (vU.y<.012) cover = 1.;
-        col = mix(col, air, haze);
+        // Between the valley and the peaks lie sixty miles of spruce flats, under a belt of ground mist.
+        float below = max(0., -d.y+.004);
+        vec2 q = d.xz/(below+.012);
+        float woods = texture2D(uNoise, q*vec2(.021,.013)).b*.6 + texture2D(uNoise, q*.07).b*.4;
+        vec3 flats = mix(uSkyCol*.16+uSunCol*.05, uSkyCol*.42+uSunCol*.22, smoothstep(.42,.66,woods));
+        flats = mix(air, flats, smoothstep(.0,.06,below)*.62*uClear);
+        // Low wooded hills, one behind another, each paler than the one in front
+        float az = atan(d.z, d.x);
+        for (int k = 0; k < 4; k++) {
+          float f = float(k);
+          float crest = -.002 - f*.0125 + (texture2D(uNoise, vec2(az*(.55+f*.2), .13+f*.21)).b-.5)*.022 + (texture2D(uNoise, vec2(az*(7.+f*2.5), .4+f*.17)).a-.5)*(.0022+f*.0012);
+          float px = max(fwidth(d.y), .0006);
+          vec3 hill = mix(uSkyCol*.13+uSunCol*.03, uSkyCol*.36+uSunCol*.14, smoothstep(.45,.7,woods)*.6);
+          // Mist gathers in the dip in front of each
+          float veil = clamp((crest-d.y)/.02, 0., 1.);
+          hill = mix(hill, air, clamp(mix(.93,.70-f*.13,uClear) + veil*.22, 0., .97));
+          flats = mix(flats, hill, smoothstep(px,-px,d.y-crest));
+        }
+        haze = max(haze, 1.-smoothstep(.02,.42,vU.y)*mix(.4,.82,uClear));
+        col = mix(col, mix(air, uHorizon*1.05, .5), haze);
+        if (vU.y<.16) { col = mix(flats, col, smoothstep(-.03,.06,vU.y)); cover = max(cover, 1.-smoothstep(.10,.16,vU.y)); }
         float ends = smoothstep(0.,.07,vU.x)*smoothstep(1.,.93,vU.x);
         gl_FragColor = vec4(col, cover*ends);
       }`,
@@ -242,13 +259,15 @@ export class Atmosphere {
               tone = mix(vec3(.95,.32,.62), tone, smoothstep(0.,.07,t));
               sum += tone*c;
             }
-            return sum * 9.5/float(STEPS) * smoothstep(.015,.2,d.y);
+            sum *= 9./float(STEPS);
+            sum /= 1. + max(sum.g, sum.r)*.62;
+            return sum * 1.25 * smoothstep(.015,.2,d.y);
           }
           void main(){ vec3 d = normalize(vDir); gl_FragColor = vec4(d.y > .005 ? min(aurora(d), vec3(6.)) : vec3(0.), 1.); }`,
     }));
     this.auroraDome.frustumCulled = false;
     this.auroraScene.add(this.auroraDome);
-    this.dome.renderOrder = -10;
+    this.dome.renderOrder = 3; // Last, so only the sky you can see is worked out
     this.dome.frustumCulled = false;
     scene.add(this.hemi, this.sun, this.sun.target, this.dome, this.mountains);
     this.setAct(0, true);

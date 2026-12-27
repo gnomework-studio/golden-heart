@@ -238,11 +238,11 @@ class Mesh3 {
   }
 
   /** A strip of leafage along a curve. */
-  card(points: readonly THREE.Vector3[], side: THREE.Vector3, width: number, rect: Rect, upright: boolean, normal: (p: THREE.Vector3) => THREE.Vector3, shade: (t: number) => number, flip = false): void {
+  card(points: readonly THREE.Vector3[], side: THREE.Vector3, width: number, rect: Rect, upright: boolean, normal: (p: THREE.Vector3) => THREE.Vector3, shade: (t: number) => number, flip = false, root = 1): void {
     const rows = points.map((p, i) => {
       const t = i / (points.length - 1);
       return [-0.5, 0.5].map((s) => {
-        const q = p.clone().addScaledVector(side, s * width);
+        const q = p.clone().addScaledVector(side, s * width * (root + (1 - root) * Math.sqrt(t)));
         const across = flip ? 0.5 - s : s + 0.5;
         return this.vert(q, normal(q), upright ? uv(rect, across, 1 - t) : uv(rect, t, across), shade(t));
       });
@@ -293,7 +293,9 @@ function spruce(seed: number, tall: number, wide: number, club: number): THREE.B
   const reach = (h: number) => {
     const taper = (1 - h) ** 0.82;
     const bulge = club * Math.exp(-(((h - 0.86) / 0.09) ** 2));
-    return wide * (0.1 + 0.9 * taper * Math.min(1, 0.7 + h * 2.2)) + bulge;
+    // Some years grew well and some didn't, so the outline steps in and out on its way up
+    const ragged = 1 + 0.2 * Math.sin(h * 31 + seed) + 0.13 * Math.sin(h * 57 + seed * 2.3);
+    return wide * (0.1 + 0.9 * taper * Math.min(1, 0.7 + h * 2.2)) * ragged + bulge;
   };
   let y = tall * 0.05;
   let turn = 0;
@@ -305,9 +307,9 @@ function spruce(seed: number, tall: number, wide: number, club: number): THREE.B
     const round = (p: THREE.Vector3) => new THREE.Vector3(p.x - c.x, 0.3, p.z - c.z).normalize().add(new THREE.Vector3(0, 0.42, 0)).normalize();
     for (let i = 0; i < n; i++) {
       const a = turn + (i / n) * Math.PI * 2 + (r() - 0.5) * 0.7;
-      const len = reach(h) * (0.62 + r() * 0.62) * (r() < 0.08 ? 0.45 : 1);
+      const len = reach(h) * (0.6 + r() * 0.55) * (r() < 0.1 ? 0.45 : r() < 0.13 ? 1.4 : 1);
       const out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
-      const droop = -0.62 + h * 1.0 + (r() - 0.5) * 0.24;
+      const droop = -0.95 + h * 1.25 + (r() - 0.5) * 0.24;
       const root = at(y + (r() - 0.5) * 0.24);
       const pts = [0, 0.5, 1].map((t) => root.clone().addScaledVector(out, len * t).add(new THREE.Vector3(0, len * (droop * t + 0.4 * t * t * (h < 0.75 ? 1 : 0.35)), 0)));
       const tall1 = Math.max(0.42, Math.min(0.98, len * 0.72)) * (0.85 + r() * 0.3);
@@ -320,6 +322,16 @@ function spruce(seed: number, tall: number, wide: number, club: number): THREE.B
         const flat = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(0.94).addScaledVector(up, 0.34 * (r() < 0.5 ? 1 : -1));
         m.card(pts.map((p, k) => p.clone().addScaledVector(flat, (k - 1) * 0.05)), flat, tall1 * 0.95, BOUGH[i % 4 === 1 ? 0 : 1], false, round, (t) => 0.4 + 0.5 * Math.min(1, t * 1.25), flat.y > 0);
       }
+    }
+    // Short, shaded inner boughs hang down over the trunk and hide it
+    for (let i = 0; i < 4; i++) {
+      const a = turn + 0.5 + (i / 4) * Math.PI * 2 + r() * 0.5;
+      const out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+      const len = Math.max(0.28, reach(h) * 0.62);
+      const root = at(y + 0.1);
+      const pts = [0, 0.5, 1].map((t) => root.clone().addScaledVector(out, len * (0.12 + t * 0.75)).add(new THREE.Vector3(0, -len * t * 0.9, 0)));
+      const side = new THREE.Vector3(-Math.sin(a), 0.25, Math.cos(a)).normalize();
+      m.card(pts, side, Math.max(0.42, len * 0.95), BOUGH[i % 2], false, round, (t) => 0.2 + 0.32 * t, r() < 0.5);
     }
     turn += 0.9;
     y += 0.19 + 0.15 * (1 - h) + r() * 0.07;
@@ -389,20 +401,26 @@ function birch(seed: number, stems: number, tall: number): THREE.BufferGeometry 
 export interface Species { kind: 'spruce' | 'birch'; geometry: THREE.BufferGeometry; tall: number; wide: number }
 
 export const makeSpecies = (): Species[] => [
-  { kind: 'spruce', geometry: spruce(3, 6.6, 0.95, 0.2), tall: 7.4, wide: 3.7 },
-  { kind: 'spruce', geometry: spruce(11, 7.6, 0.82, 0.26), tall: 8.4, wide: 4.2 },
-  { kind: 'spruce', geometry: spruce(29, 7.0, 1.55, 0.0), tall: 7.8, wide: 3.9 },
+  { kind: 'spruce', geometry: spruce(3, 6.6, 1.2, 0.2), tall: 7.4, wide: 3.7 },
+  { kind: 'spruce', geometry: spruce(11, 7.6, 1.05, 0.26), tall: 8.4, wide: 4.2 },
+  { kind: 'spruce', geometry: spruce(29, 7.0, 1.75, 0.0), tall: 7.8, wide: 4.6 },
   { kind: 'birch', geometry: birch(5, 1, 7.4), tall: 8.8, wide: 4.4 },
   { kind: 'birch', geometry: birch(17, 3, 7.0), tall: 9.2, wide: 4.6 },
 ];
 
-/** Three crossed cards: a willow clump or a tuft of last summer's grass. */
+/** A willow clump, or a tuft of last summer's grass: five leaning sprays growing out of one spot. */
 export function makeTuft(kind: 'shrub' | 'grass'): THREE.BufferGeometry {
-  const parts = [0, 1.05, 2.1].map((a) => {
+  const shrub = kind === 'shrub';
+  const [w, h] = shrub ? [1.9, 1.35] : [0.8, 0.62];
+  const parts = [0, 1.26, 2.5, 3.77, 5.03].map((a, i) => {
     const m = new Mesh3();
-    const s = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
-    const [w, h] = kind === 'shrub' ? [2.5, 1.35] : [0.95, 0.62];
-    m.card([new THREE.Vector3(0, -0.06, 0), new THREE.Vector3(0, h, 0)], s, w, kind === 'shrub' ? SHRUB : GRASS, true, () => new THREE.Vector3(0, 1, 0), (t) => 0.78 + t * 0.22);
+    const s = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a));
+    const out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+    const tall = h * (i % 2 ? 0.86 : 1.05);
+    // Rooted well under the snow, so no cut edge ever shows
+    const deep = shrub ? 0.2 : 0.13;
+    const pts = [0, 0.12, 0.3, 0.6, 1].map((t) => out.clone().multiplyScalar((t * t * 0.42 - 0.03) * tall).add(new THREE.Vector3(0, tall * t - deep, 0)));
+    m.card(pts, s, w, shrub ? SHRUB : GRASS, true, () => new THREE.Vector3(out.x * 0.35, 1, out.z * 0.35).normalize(), (t) => 0.7 + t * 0.3, i % 2 === 0, 0.22);
     return m.done();
   });
   return mergeGeometries(parts);

@@ -48,6 +48,15 @@ function readGhosts(): Partial<Record<TrialId, Path>> {
 }
 
 /** Timed runs from posts around the valley, each against a light that follows your best. */
+/** A brass stopwatch the size of a dinner plate, so you know what the sign wants from you. */
+function stopwatch(): THREE.BufferGeometry {
+  const k = new Kit().of('metal').cyl(0.46, 0.46, 0.16, 0xd9a441, 0, -0.08, 0, { rx: Math.PI / 2 }, 32).cyl(0.07, 0.07, 0.16, 0xd9a441, 0, 0.44, 0).cyl(0.11, 0.11, 0.08, 0xd9a441, 0, 0.58, 0)
+    .of('paint').cyl(0.39, 0.39, 0.02, 0xfbf6ea, 0, -0.01, 0.085, { rx: Math.PI / 2 }, 32);
+  for (let i = 0; i < 12; i++) k.box(i % 3 ? 0.018 : 0.035, i % 3 ? 0.05 : 0.08, 0.01, 0x2a2140, Math.sin(i * 0.5236) * 0.33, Math.cos(i * 0.5236) * 0.33 - (i % 3 ? 0.025 : 0.04), 0.1, { rz: -i * 0.5236 });
+  k.bar(0, 0, 0.105, 0.14, 0.2, 0.105, 0.014, 0xc43a34).bar(0, 0, 0.105, 0, -0.14, 0.105, 0.012, 0x2a2140).ball(0.032, 0x2a2140, 0, 0, 0.105);
+  return k.geometry();
+}
+
 export class Trials {
   readonly group = new THREE.Group();
   readonly interactables: Interactable[] = [];
@@ -64,8 +73,7 @@ export class Trials {
       const run = runInfo(t.id);
       const [x, z] = t.post;
       const y = t.postY ?? heightAt(x, z);
-      const mesh = new Kit().box(0.18, 2.3, 0.18, 0x6e4530, 0, -0.2, 0, { snow: true }).cyl(0.42, 0.42, 0.14, 0xf7f3f0, 0, 2.35, 0.05, { rx: Math.PI / 2 }, 16)
-        .box(0.05, 0.3, 0.05, 0x2a2140, 0, 2.42, 0.15).box(0.2, 0.05, 0.05, 0x2a2140, 0.08, 2.4, 0.15).ball(0.16, 0xffc46a, 0, 2.98, 0, { finish: 'glow' }).build();
+      const mesh = new Kit().box(0.18, 2.3, 0.18, 0x6e4530, 0, -0.2, 0, { snow: true }).add(stopwatch(), 0xffffff, 0, 2.55, 0.12).build();
       const sign = signFace(run.name, { sled: 'By sled', ski: 'On skis', foot: 'On foot', glide: 'By scarf' }[run.by], 2.2, 0.7, '#2c4a7a');
       sign.position.set(0, 1.45, 0.12);
       mesh.add(sign);
