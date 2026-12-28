@@ -24,6 +24,12 @@ export class DogTeam {
 
   get size(): number { return this.dogs.length; }
 
+  /** Lash something to the sled, or take it off again. */
+  carry(load: THREE.Object3D, on: boolean): void {
+    if (on) this.sled.add(load);
+    else this.sled.remove(load);
+  }
+
   hitch(infos: readonly DogInfo[]): void {
     this.group.visible = infos.length > 0;
     if (infos.length === this.dogs.length) return;

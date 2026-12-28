@@ -1,5 +1,6 @@
 import type { LanternId } from '../types';
-import { BOUND, PLACES, TRIAL_SPOTS, type TrialId } from '../world/geography';
+import { TREK, onTrek } from '../world/trek';
+import { BOUND, PLACES, inBounds, TRIAL_SPOTS, type TrialId } from '../world/geography';
 
 export const LANTERNS: readonly LanternId[] = ['creamers', 'icepark', 'dredge', 'northpole'];
 export const SAVE_KEY = 'golden-heart-save';
@@ -36,6 +37,8 @@ export interface Save {
   seeds: number[];
   fish: string[];
   bigFish: number;
+  /** Chapter two: out on the trail or not, legs finished, and Fern's favour. */
+  trek: { on: boolean; stage: number; met: boolean; wood: number[] };
 }
 
 export const freshSave = (): Save => ({
@@ -43,6 +46,7 @@ export const freshSave = (): Save => ({
   met: [], places: [], started: [], ready: [], lit: [], bells: [], nuggets: [], cocoa: [],
   soaked: false, mailBest: null, finale: false, notes: [], best: {},
   skis: false, garden: false, seeds: [], fish: [], bigFish: 0,
+  trek: { on: false, stage: 0, met: false, wood: [] },
 });
 
 /** Accepts anything that was in storage and returns something safe to play. */
@@ -57,10 +61,17 @@ export function reviveSave(raw: unknown): Save {
   const upTo = (n: number) => (x: unknown): x is number => Number.isInteger(x) && (x as number) >= 0 && (x as number) < n;
   const lit = list(o.lit, isLantern);
   const ready = [...new Set([...list(o.ready, isLantern), ...lit])];
+  const finale = o.finale === true && lit.length === LANTERNS.length;
+  const t = (o.trek && typeof o.trek === 'object' ? o.trek : {}) as Record<string, unknown>;
+  const [x, z] = [num(o.x, base.x), num(o.z, base.z)];
+  // Out on the trail only if the story got that far and the spot agrees
+  const on = finale && t.on === true && onTrek(x) && Math.abs(x - TREK.x) < 200;
+  const at = on || Math.abs(x) <= BOUND + 1 ? inBounds(x, z) : base;
+  const wood = list(t.wood, upTo(3));
   return {
     version: 1,
-    x: Math.max(-BOUND, Math.min(BOUND, num(o.x, base.x))),
-    z: Math.max(-BOUND, Math.min(BOUND, num(o.z, base.z))),
+    x: at.x,
+    z: at.z,
     seconds: Math.max(0, num(o.seconds, 0)),
     hasLantern: o.hasLantern === true || lit.length > 0,
     met: list(o.met, isStr),
@@ -83,7 +94,8 @@ export function reviveSave(raw: unknown): Save {
       const t = (o.best as Record<string, unknown> | undefined)?.[id];
       return typeof t === 'number' && Number.isFinite(t) && t > 0 ? [[id, t]] : [];
     })),
-    finale: o.finale === true && lit.length === LANTERNS.length,
+    finale,
+    trek: { on, stage: finale ? Math.max(0, Math.min(1, Math.floor(num(t.stage, 0)))) : 0, met: finale && t.met === true, wood },
   };
 }
 

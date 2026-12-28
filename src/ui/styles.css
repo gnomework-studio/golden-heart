@@ -80,6 +80,8 @@ kbd { display: inline-grid; place-items: center; min-width: 28px; height: 28px; 
 .title .plain:hover { background: #fbf4ee40; }
 
 /* --- sheets: pause, map, ending ------------------------------------------------------------------ */
+.veil { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; background: linear-gradient(#1b2350, #3b3a72 60%, #8f7fb5); color: #fff6e6; font: 400 26px/1.35 Caprasimo, Georgia, serif; }
+.veil[hidden] { display: none; }
 .sheet { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; background: #2a2140a6; pointer-events: auto; overflow: auto; }
 .card { background: var(--snow); color: var(--night); border-radius: 24px; padding: 26px 30px; width: min(560px, 100%); }
 .card h2 { font-size: 36px; margin-bottom: 16px; }
@@ -87,7 +89,7 @@ kbd { display: inline-grid; place-items: center; min-width: 28px; height: 28px; 
 .card input[type=range] { width: 100%; height: 30px; accent-color: #b93f3a; }
 .card input[type=checkbox] { width: 24px; height: 24px; accent-color: #b93f3a; justify-self: start; }
 .seg { display: flex; background: #2a214018; border-radius: 12px; padding: 4px; }
-.seg button { flex: 1; min-height: 38px; border-radius: 9px; }
+.seg button { flex: 1 0 auto; padding-inline: 7px; min-height: 38px; border-radius: 9px; }
 .seg button[aria-pressed=true] { background: var(--night); color: var(--snow); }
 .card .row { margin-top: 20px; }
 .card dl { display: grid; grid-template-columns: 1fr auto; gap: 6px 20px; margin: 18px 0 0; font-size: 17px; }

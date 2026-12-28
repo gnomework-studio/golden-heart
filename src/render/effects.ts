@@ -4,7 +4,9 @@ import { ENV_FOG, ENV_GLSL, env } from './env';
 
 const POINT_VERTEX = `
   attribute vec4 tint; attribute float size; varying vec4 vTint; varying float vSeed; uniform float uScale;
-  void main(){ vTint = tint; vSeed = fract(float(gl_VertexID)*.6180339); vec4 mv = modelViewMatrix * vec4(position,1.); gl_PointSize = size * uScale / max(.5,-mv.z); gl_Position = projectionMatrix * mv; }`;
+  void main(){ vTint = tint; vSeed = fract(float(gl_VertexID)*.6180339); vec4 mv = modelViewMatrix * vec4(position,1.); gl_PointSize = size * uScale / max(.5,-mv.z); gl_Position = projectionMatrix * mv;
+    // Soft clouds are tested as if a little nearer, so sloping ground can't slice them in half
+    if (tint.a < .72) { vec4 near = projectionMatrix*(mv+vec4(0.,0.,min(size*2.2,-mv.z*.6),0.)); gl_Position.z = near.z/near.w*gl_Position.w; } }`;
 const POINT_FRAGMENT = `
   varying vec4 vTint; varying float vSeed;
   uniform sampler2D uNoise; uniform vec3 uSunCol, uSkyTop, uSkyLow; uniform float uTime;
@@ -104,6 +106,15 @@ export class Particles {
   /** At forty below, smoke and steam climb straight up and then hang there. */
   plume(x: number, y: number, z: number, wide = 0.3, color = 0xf0eaf0): void {
     this.emit(x + (Math.random() - 0.5) * wide, y, z + (Math.random() - 0.5) * wide, 0.12, 1.5, 0.05, color, 0.55 + wide * 0.5, 6.5, 0, 0.62, 0.34);
+  }
+
+  /** Snow torn along by the wind, close enough to feel. */
+  drift(x: number, y: number, z: number, wind: number): void {
+    const low = Math.random() < 0.6;
+    const px = x - 9 * Math.sign(wind) + (Math.random() - 0.5) * 16;
+    const pz = z + (Math.random() - 0.5) * 26;
+    if (low) this.emit(px, heightAt(px, pz) + 0.25 + Math.random() * 0.5, pz, wind * (0.8 + Math.random() * 0.5), 0.1, 1.5, 0xf4f6ff, 1.1 + Math.random() * 1.4, 1.5, 0, 0.9, 0.2);
+    else this.emit(px, y + Math.random() * 6, pz, wind * (1 + Math.random() * 0.6), -0.8, 1.5, 0xffffff, 0.05 + Math.random() * 0.05, 1.5, 0, 0, 0.95);
   }
 
   update(dt: number): void {

@@ -1,4 +1,4 @@
-import { BOUND, heightAt } from './geography';
+import { heightAt, inBounds } from './geography';
 
 export interface Box {
   minX: number; maxX: number;
@@ -59,8 +59,7 @@ export class Collision {
   }
 
   resolve(px: number, py: number, pz: number, radius: number, height: number): Contact {
-    let x = Math.max(-BOUND, Math.min(BOUND, px));
-    let z = Math.max(-BOUND, Math.min(BOUND, pz));
+    let { x, z } = inBounds(px, pz);
     let nx = 0;
     let nz = 0;
     let deck = -Infinity;

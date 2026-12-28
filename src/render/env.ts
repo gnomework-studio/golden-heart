@@ -11,6 +11,8 @@ export const env = {
   uSkyTop: { value: new THREE.Color() },
   uSkyLow: { value: new THREE.Color() },
   uGlowMap: { value: null as THREE.Texture | null },
+  /** Middle of the country the glow map covers. */
+  uGlowAt: { value: new THREE.Vector2(0, 0) },
   uLamps: { value: 0 },
   uGlowCol: { value: new THREE.Color() },
   uTime: { value: 0 },
@@ -22,6 +24,7 @@ export const env = {
 export const ENV_GLSL = `
   uniform sampler2D uNoise, uGlowMap;
   uniform vec3 uSunDir, uSunCol, uSkyTop, uSkyLow, uGlowCol;
+  uniform vec2 uGlowAt;
   uniform float uLamps, uTime, uAuroraLight, uHash;
   float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float ign(){ return fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715)))); }`;

@@ -36,6 +36,10 @@ export class Player {
   steer = 0;
   /** Off for the pipeline dash, where the edges are real. */
   rails = true;
+  /** How fast the cold gets in. Blowing snow is worse, a sheltered trail is better. */
+  chillScale = 1;
+  /** Well-loved dogs run a little faster. */
+  pep = 1;
   private coyote = 0;
   private stride = 0;
   private track = 0;
@@ -72,7 +76,7 @@ export class Player {
 
     // Warmth: leaks away in the cold, comes back by a fire.
     const chill = Math.max(0.25, -temperatureAt(this.pos.x, this.pos.z) / 40) * 0.42;
-    this.warmth = Math.max(0, Math.min(this.maxWarmth, this.warmth + (warming ? 26 : frozen ? 0 : -chill) * dt));
+    this.warmth = Math.max(0, Math.min(this.maxWarmth, this.warmth + (warming ? 26 : frozen ? 0 : -chill * this.chillScale) * dt));
     this.coyote = this.grounded ? 0.13 : Math.max(0, this.coyote - dt);
     this.boost = Math.max(0, this.boost - dt);
     this.surface = surfaceAt(this.pos.x, this.pos.z);
@@ -160,7 +164,7 @@ export class Player {
 
     if (this.grounded) {
       const ski = this.skiing;
-      let top = (ski ? (this.surface === 'trail' ? 10.8 : 9) : Player.topSpeed(team, this.surface)) * (this.cold ? 0.75 : 1);
+      let top = (ski ? (this.surface === 'trail' ? 10.8 : 9) : Player.topSpeed(team, this.surface) * this.pep) * (this.cold ? 0.75 : 1);
       if (ski && jump) {
         this.vel.y = 7.4;
         this.grounded = false;

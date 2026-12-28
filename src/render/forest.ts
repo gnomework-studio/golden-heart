@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { makeSpecies, makeTuft, paintFoliage, type Species } from '../art/foliage';
 import { HALF, PLACE_LIST, heightAt, landHeight, riverDistance, rng, surfaceAt, trailDistance, type Tree } from '../world/geography';
+import { TREK, crossing, lateral, lineX, trekHeight, trekLand, trekSurface } from '../world/trek';
 import { ENV_FOG, ENV_GLSL, env } from './env';
 
 /** Real branches up close, flat portraits of the same trees beyond. They swap through a slow dissolve. */
@@ -74,26 +75,74 @@ function foliageMaterial(map: THREE.Texture, far: boolean): THREE.MeshLambertMat
         float thru = pow(max(0., dot(vd, normalize(uSunDir))), 5.);
         float pale = smoothstep(.22,.7, dot(leaf, vec3(.333)));
         totalEmissiveRadiance += uSunCol*thru*pale*.34 + diffuseColor.rgb*uSkyTop*.06;
-        ${far ? '' : `vec3 lamp = texture2D(uGlowMap, vWP.xz/560.+.5).rgb; totalEmissiveRadiance += diffuseColor.rgb*lamp*lamp*4.*uLamps*.5;`}`);
+        ${far ? '' : `vec3 lamp = texture2D(uGlowMap, (vWP.xz-uGlowAt)/560.+.5).rgb; totalEmissiveRadiance += diffuseColor.rgb*lamp*lamp*4.*uLamps*.5;`}`);
   };
   return mat;
 }
 
+/** What grows where: the far hills, and the willow and grass near the trails. */
+interface Land {
+  hills: number;
+  hill: (r: () => number) => { x: number; y: number; z: number } | null;
+  /** A likely spot for a bush, with the odds of one growing there. */
+  bush: (r: () => number, kind: 'shrub' | 'grass') => { x: number; y: number; z: number; likely: number } | null;
+}
+
+export const VALLEY: Land = {
+  hills: 15000,
+  hill: (r) => {
+    const out = HALF - 10 + 330 * r() ** 1.55;
+    const along = (r() * 2 - 1) * out;
+    const [x, z] = r() < 0.5 ? [along, r() < 0.5 ? out : -out] : [r() < 0.5 ? out : -out, along];
+    return riverDistance(x, z) < 17 ? null : { x, y: landHeight(x, z), z };
+  },
+  bush: (r, kind) => {
+    const x = (r() - 0.5) * (HALF * 2 - 24);
+    const z = (r() - 0.5) * (HALF * 2 - 24);
+    const bank = riverDistance(x, z);
+    const trail = trailDistance(x, z);
+    if (bank < 13.5 || trail < 4.2 || surfaceAt(x, z) !== 'snow') return null;
+    if (PLACE_LIST.some((p) => Math.hypot(x - p.x, z - p.z) < p.r * (kind === 'grass' ? 0.8 : 1))) return null;
+    const y = heightAt(x, z);
+    return y > 30 ? null : { x, y, z, likely: Math.max(bank < 24 ? 1 : 0, trail < 9 ? 0.6 : 0, 0.16) };
+  },
+};
+
+export const TRAIL: Land = {
+  hills: 17000,
+  hill: (r) => {
+    const ends = r() < 0.12;
+    const t = ends ? (r() < 0.5 ? -40 - r() * 330 : TREK.len + 40 + r() * 330) : -40 + r() * (TREK.len + 80);
+    const x = lineX(t) + (r() < 0.5 ? -1 : 1) * (ends ? r() * 300 : TREK.strip - 4 + 400 * r() ** 1.5);
+    const y = trekLand(x, -t);
+    return crossing(x, -t) < 33 || (y > 24 && r() < 0.8) ? null : { x, y, z: -t };
+  },
+  bush: (r) => {
+    const t = r() * TREK.len;
+    const x = lineX(t) + (r() - 0.5) * 130;
+    const trail = Math.abs(lateral(x, -t));
+    if (trail < 4 || crossing(x, -t) < 28 || trekSurface(x, -t) !== 'snow') return null;
+    return { x, y: trekHeight(x, -t), z: -t, likely: Math.max(crossing(x, -t) < 50 ? 1 : 0, trail < 11 ? 0.7 : 0, 0.14) };
+  },
+};
+
+/** Trees are drawn and photographed once, however many forests use them. */
+const shared: { species?: Species[]; sheet?: THREE.CanvasTexture; portraits?: THREE.WebGLRenderTarget } = {};
+
 export class Forest {
   readonly group = new THREE.Group();
-  private readonly species: Species[] = makeSpecies();
+  private readonly species: Species[] = (shared.species ??= makeSpecies());
   private readonly near: THREE.InstancedMesh[];
   private readonly cells = new Map<string, number[]>();
   private readonly matrices: Float32Array;
   private readonly kinds: Uint8Array;
   private readonly spots: Float32Array;
   private readonly sheet: THREE.CanvasTexture;
-  private portraits: THREE.WebGLRenderTarget | null = null;
   private readonly farMesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.MeshLambertMaterial>;
   private readonly last = new THREE.Vector2(1e9, 1e9);
 
-  constructor(trees: readonly Tree[]) {
-    this.sheet = new THREE.CanvasTexture(paintFoliage());
+  constructor(trees: readonly Tree[], private readonly land: Land = VALLEY) {
+    this.sheet = shared.sheet ??= new THREE.CanvasTexture(paintFoliage());
     this.sheet.premultiplyAlpha = true;
     this.sheet.colorSpace = THREE.NoColorSpace;
     this.sheet.anisotropy = 4;
@@ -123,12 +172,10 @@ export class Forest {
     });
     // The hills beyond the map are wooded too, right up to where the haze takes them.
     const r = rng(77);
-    for (let i = 0; i < 15000; i++) {
-      const out = HALF - 10 + 330 * r() ** 1.55;
-      const along = (r() * 2 - 1) * out;
-      const [x, z] = r() < 0.5 ? [along, r() < 0.5 ? out : -out] : [r() < 0.5 ? out : -out, along];
-      if (riverDistance(x, z) < 17) continue;
-      const y = landHeight(x, z);
+    for (let i = 0; i < land.hills; i++) {
+      const at = land.hill(r);
+      if (!at) continue;
+      const { x, y, z } = at;
       const grove = Math.sin(x * 0.021 + 2) + Math.cos(z * 0.024) + r() * 1.5;
       const kind = grove > 1.25 ? (r() < 0.5 ? 3 : 4) : r() < 0.45 ? 0 : r() < 0.8 ? 1 : 2;
       const s = 0.8 + r() * 0.8;
@@ -172,16 +219,9 @@ export class Forest {
     for (const [kind, want] of [['shrub', 900], ['grass', 1500]] as const) {
       const list: THREE.Matrix4[] = [];
       for (let i = 0; i < want * 14 && list.length < want; i++) {
-        const x = (r() - 0.5) * (HALF * 2 - 24);
-        const z = (r() - 0.5) * (HALF * 2 - 24);
-        const bank = riverDistance(x, z);
-        const trail = trailDistance(x, z);
-        if (bank < 13.5 || trail < 4.2 || surfaceAt(x, z) !== 'snow') continue;
-        if (PLACE_LIST.some((p) => Math.hypot(x - p.x, z - p.z) < p.r * (kind === 'grass' ? 0.8 : 1))) continue;
-        const y = heightAt(x, z);
-        if (y > 30) continue;
-        const likely = Math.max(bank < 24 ? 1 : 0, trail < 9 ? 0.6 : 0, 0.16);
-        if (r() > likely) continue;
+        const at = this.land.bush(r, kind);
+        if (!at || r() > at.likely) continue;
+        const { x, y, z } = at;
         const s = 0.6 + r() * 0.75;
         list.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y - 0.03, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r() * 6, 0)), new THREE.Vector3(s, s, s)));
       }
@@ -247,12 +287,12 @@ export class Forest {
     renderer.setClearColor(keep.color, keep.alpha);
     renderer.autoClear = keep.auto;
     mat.dispose();
-    this.portraits = rt;
-    this.farMesh.material.map = rt.texture;
+    shared.portraits = rt;
   }
 
   update(renderer: THREE.WebGLRenderer, eye: THREE.Vector3): void {
-    if (!this.portraits) this.pose(renderer);
+    if (!shared.portraits) this.pose(renderer);
+    this.farMesh.material.map = shared.portraits!.texture;
     if (Math.hypot(eye.x - this.last.x, eye.z - this.last.y) < 1.5) return;
     this.last.set(eye.x, eye.z);
     const R = FAR + 1.6;

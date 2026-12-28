@@ -26,10 +26,10 @@ export interface Landmarks {
   pool: { x: number; z: number; r: number; y: number };
 }
 
-const LOG = 0x8a5a3c;
-const LOG_DARK = 0x6e4530;
+export const LOG = 0x8a5a3c;
+export const LOG_DARK = 0x6e4530;
 const WINDOW = 0xffc26e;
-const SNOW = 0xf1f4fb;
+export const SNOW = 0xf1f4fb;
 type Facing = 'n' | 's' | 'e' | 'w';
 const TURN: Record<Facing, number> = { s: 0, e: Math.PI / 2, n: Math.PI, w: -Math.PI / 2 };
 
@@ -80,7 +80,8 @@ function clockFace(): THREE.Mesh {
   return new THREE.Mesh(new THREE.CircleGeometry(0.74, 36), new THREE.MeshBasicMaterial({ map, color: new THREE.Color(1.15, 1.15, 1.15) }));
 }
 
-export function buildLandmarks(col: Collision, halos: Halos): Landmarks {
+/** The pieces every settlement is made from, added to one group with their colliders, lamps and smoke. */
+export function makeSite(col: Collision, halos: Halos) {
   const group = new THREE.Group();
   const fires: Spot[] = [];
   const flames: Landmarks['flames'] = [];
@@ -258,6 +259,13 @@ export function buildLandmarks(col: Collision, halos: Halos): Landmarks {
       },
     };
   };
+
+  return { group, fires, flames, plumes, finish, wall, sign, cabin, lampPost, bulbs, fireBarrel, heartLantern };
+}
+
+export function buildLandmarks(col: Collision, halos: Halos): Landmarks {
+  const { group, fires, flames, plumes, finish, wall, sign, cabin, lampPost, bulbs, fireBarrel, heartLantern } = makeSite(col, halos);
+  const g = heightAt;
 
   // --- Golden Heart Plaza ------------------------------------------------------------------
   {

@@ -110,7 +110,7 @@ function detailed(mat: THREE.MeshStandardMaterial, ice: boolean): THREE.MeshStan
         }`)
       .replace('#include <fog_fragment>', ENV_FOG('vWP'))
       .replace('#include <emissivemap_fragment>', `
-        vec3 lamp = texture2D(uGlowMap, vWP.xz/560.+.5).rgb; lamp *= lamp*4.*uLamps;
+        vec3 lamp = texture2D(uGlowMap, (vWP.xz-uGlowAt)/560.+.5).rgb; lamp *= lamp*4.*uLamps;
         vec3 wn = inverseTransformDirection(normal, viewMatrix);
         totalEmissiveRadiance += diffuseColor.rgb*lamp*(.42+.12*wn.y);
         ${ice ? `

@@ -83,7 +83,7 @@ export class Quests {
     const { ready, started, bells, nuggets } = this.save;
     const nearest = (spots: Array<{ x: number; z: number; y?: number }>) =>
       ({ ...goal, ...spots.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a)) });
-    if (this.save.finale) {
+    if (this.save.finale && this.save.trek.stage) {
       // The story's done, so lead on to whatever is still out there.
       const places = PLACE_LIST.filter((p) => !this.save.places.includes(p.id));
       if (places.length) {

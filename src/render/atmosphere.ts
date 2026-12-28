@@ -139,6 +139,8 @@ export class Atmosphere {
   private readonly tmp = new THREE.Color();
   /** Extra brightness for the finale. */
   boost = 0;
+  /** 0 to 1: snow blowing over a ridge, hiding everything past the lead dog. */
+  storm = 0;
 
   constructor(scene: THREE.Scene) {
     env.uNoise.value = makeNoise();
@@ -324,10 +326,12 @@ export class Atmosphere {
     // Cold air pools in the valley, so climbing lifts you out of the fog.
     const climb = smooth(8, 27, focus.y);
     this.fog.density = this.num.fog * (1 - 0.72 * climb);
-    this.fog.color.copy(this.col.horizon);
+    this.fog.density += (0.062 - this.fog.density) * this.storm;
+    this.fog.color.copy(this.col.horizon).lerp(this.tmp.copy(this.col.sky).multiplyScalar(0.92), this.storm * 0.6);
+    this.col.horizon.copy(this.fog.color);
 
     this.sun.color.copy(this.col.sun);
-    this.sun.intensity = this.num.sunPower;
+    this.sun.intensity = this.num.sunPower * (1 - 0.55 * this.storm);
     this.sun.target.position.copy(focus);
     this.sun.position.copy(focus).addScaledVector(this.dir, 110);
     this.hemi.color.copy(this.col.sky);
@@ -339,8 +343,8 @@ export class Atmosphere {
     u.uStars.value = this.num.stars;
     u.uAurora.value = this.num.aurora + this.boost;
     u.uTime.value = time;
-    u.uHaze.value = Math.min(1, this.num.fog * 62) * (1 - 0.7 * climb);
-    u.uCirrus.value = this.num.cirrus;
+    u.uHaze.value = Math.min(1, this.num.fog * 62) * (1 - 0.7 * climb) * (1 - this.storm) + this.storm;
+    u.uCirrus.value = this.num.cirrus * (1 - this.storm);
     this.dome.position.copy(eye);
 
     env.uSunDir.value.copy(this.dir);
@@ -360,7 +364,7 @@ export class Atmosphere {
     m.uSunCol.value = env.uSunCol.value;
     m.uSkyCol.value = this.col.sky;
     m.uAurora.value = env.uAuroraLight.value;
-    m.uClear.value = Math.min(1, smooth(0.0135, 0.0045, this.num.fog) * 0.85 + climb * 0.4);
+    m.uClear.value = Math.min(1, smooth(0.0135, 0.0045, this.num.fog) * 0.85 + climb * 0.4) * (1 - this.storm);
     this.mountains.position.copy(eye);
   }
 }

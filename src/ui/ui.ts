@@ -28,6 +28,8 @@ export class UI {
   screen: Screen = 'title';
   private readonly root: HTMLElement;
   private talkState: { talk: Talk; line: number } | null = null;
+  /** Out on the long trail, so the pause menu offers a way home. */
+  away = false;
   private bannerTimer = 0;
   private toastTimer = 0;
   private keysTimer = 40;
@@ -44,7 +46,7 @@ export class UI {
         <div class="where"><h2 id="place"></h2><p id="temp"></p></div>
         <div class="goal"><div class="compass" id="compass"></div><b id="goal"></b><span id="far"></span><div><span class="busy" id="busy" hidden></span></div></div>
         <div class="tools"><button id="b-map">Map</button><button id="b-pause">Pause</button></div>
-        <div class="vitals"><div><span>Warmth</span><span id="ride"></span></div><div class="meter" id="meter"><i></i></div><div class="lamps" id="lamps" role="img">${heart.repeat(4)}</div></div>
+        <div class="vitals"><div><span id="gauge">Warmth</span><span id="ride"></span></div><div class="meter" id="meter"><i></i></div><div class="lamps" id="lamps" role="img">${heart.repeat(4)}</div></div>
         <div class="keys" id="keys">${KEYS.map(([k, v]) => `<span>${v}<kbd>${k}</kbd></span>`).join('')}</div>
         <div class="mark" id="mark" hidden aria-hidden="true"><i></i><span></span></div>
         <button class="prompt" id="prompt" hidden><kbd>E</kbd><span></span></button>
@@ -69,7 +71,8 @@ export class UI {
         <canvas id="paper" role="img" aria-label="Trail map of the valley"></canvas>
         <div><h2>Trail map</h2><p id="m-goal"></p><h3>Your team</h3><div class="team" id="m-team"></div><h3>Found so far</h3><p id="m-found"></p><h3>Trail times</h3><ul class="runs" id="m-runs"></ul><h3>Field notes</h3><ul class="notes" id="m-notes"></ul><div class="row"><button class="solid" id="m-close">Back to the trail</button></div></div>
       </div></div>
-      <div class="sheet" id="ending" hidden></div>`;
+      <div class="sheet" id="ending" hidden></div>
+      <div class="veil" id="veil" hidden><p></p></div>`;
 
     const compass = el(root, '#compass');
     // Yaw 0 faces +z, which is south.
@@ -157,7 +160,7 @@ export class UI {
       row.append(b);
     };
     if (save) {
-      add(`Continue, ${save.lit.length} of 4 lit`, 'solid', () => this.hooks.begin(false));
+      add(save.trek.on ? 'Back to the trail' : `Continue, ${save.lit.length} of 4 lit`, 'solid', () => this.hooks.begin(false));
       this.confirmButton(row, 'Start over', 'Erase this save?', () => this.hooks.begin(true));
     } else add('Step outside', 'solid', () => this.hooks.begin(true));
   }
@@ -188,6 +191,7 @@ export class UI {
       <h2 style="font-size:23px;margin:18px 0 8px">Controls</h2>
       <ul>${controls(this.touch).map(([k, v]) => `<li><b>${k}</b> ${v}</li>`).join('')}</ul>
       <div class="row"><button class="solid" id="p-back">Back to the trail</button></div></div>`;
+    if (this.away) this.confirmButton(el(box, '.row'), 'Go home to Fairbanks', 'Leave the trail?', () => { this.show('play'); this.hooks.action('trek-home'); });
     el(box, '#p-back').addEventListener('click', () => this.show('play'));
     this.confirmButton(el(box, '.row'), 'Start over', 'Erase this save?', () => this.hooks.begin(true));
     const patch = (p: Partial<Settings>) => { this.settings = { ...this.settings, ...p }; this.hooks.settings(p); };
@@ -222,6 +226,7 @@ export class UI {
     const box = el(this.root, '#ending');
     box.innerHTML = `<div class="card"><h2>The sky came back</h2>
       <p>Four lanterns, one beacon and a team of good dogs. The days get longer from here.</p>
+      <p>Birdie’s looking north from the clock tower, though. Go and see her when you’re ready for a longer trail.</p>
       <dl><dt>Time on the trail</dt><dd>${time(save.seconds)}</dd><dt>Best mail run</dt><dd>${save.mailBest ? `${save.mailBest.toFixed(1)} s` : 'None'}</dd><dt>Cocoa found</dt><dd>${save.cocoa.length} of ${COCOA.length}</dd><dt>Field notes</dt><dd>${save.notes.length} of ${NOTES.length}</dd><dt>Hair frozen at the hot springs</dt><dd>${save.soaked ? 'Yes' : 'Not yet'}</dd></dl>
       <div class="row"><button class="solid" id="e-back">Stay out under the lights</button></div></div>`;
     el(box, '#e-back').addEventListener('click', () => this.show('play'));
@@ -229,7 +234,7 @@ export class UI {
 
   // --- conversation ---------------------------------------------------------------------------
 
-  openTalk(who: Person, talk: Talk): void {
+  openTalk(who: Pick<Person, 'name' | 'role'>, talk: Talk): void {
     this.bannerTimer = 0;
     el(this.root, '#banner').hidden = true;
     this.talkState = { talk, line: 0 };
@@ -283,12 +288,19 @@ export class UI {
     this.show('play');
   }
 
+  /** Covers the screen while the next stretch of country is laid out. */
+  veil(text: string | null): void {
+    const v = el(this.root, '#veil');
+    v.hidden = text === null;
+    if (text) el(v, 'p').textContent = text;
+  }
+
   // --- feedback -------------------------------------------------------------------------------
 
   toast(text: string): void {
     const p = document.createElement('p');
     p.textContent = forDevice(text, this.touch);
-    el(this.root, '#toasts').replaceChildren(p);
+    el(this.root, '#toasts').replaceChildren(...(text ? [p] : []));
     this.toastTimer = 3.2;
   }
 
@@ -310,7 +322,8 @@ export class UI {
   }
 
   hud(dt: number, d: {
-    place: string; temp: number; act: string; goal: Objective; dist: number; busy: string | null; camYaw: number; goalYaw: number;
+    /** Carrying the flame, which takes the place of your own warmth. */
+    flame: boolean; place: string; temp: number; act: string; goal: Objective; dist: number; busy: string | null; camYaw: number; goalYaw: number;
     warmth: number; maxWarmth: number; speed: number; sledding: boolean; skis: boolean; lit: number; prompt: string | null;
     mark: { x: number; y: number; side: number } | null;
   }): void {
@@ -325,6 +338,7 @@ export class UI {
     if (this.bannerTimer > 0 && (this.bannerTimer -= dt) <= 0) el(this.root, '#banner').hidden = true;
     if (this.toastTimer > 0 && (this.toastTimer -= dt) <= 0) el(this.root, '#toasts').replaceChildren();
     if (this.keysTimer > 0 && this.screen === 'play' && (this.keysTimer -= dt) <= 0) el(this.root, '#keys').style.opacity = '0';
+    this.text('#gauge', d.flame ? 'Flame' : 'Warmth');
     this.text('#place', d.place);
     this.text('#temp', `${d.temp < 0 ? '−' : ''}${Math.abs(d.temp)}°F, ${d.act.toLowerCase()}`);
     this.text('#goal', d.goal.text);

@@ -1,5 +1,6 @@
 import { BOUND, HALF, PLACE_LIST, TRAILS, TRIAL_SPOTS, heightAt, riverZ } from '../world/geography';
 import { isOpen, runInfo } from '../data/extras';
+import { TREK, crossing, lineX, trekLand } from '../world/trek';
 import type { Save } from '../core/save';
 import { LANTERN_SPOT, type Objective } from '../data/story';
 
@@ -59,6 +60,7 @@ function drawPaper(): HTMLCanvasElement {
 }
 
 export function drawMap(canvas: HTMLCanvasElement, save: Save, x: number, z: number, yaw: number, team: { x: number; z: number } | null, goal: Objective): void {
+  if (save.trek.on) return drawTrek(canvas, save, x, z, yaw, team, goal);
   paper ??= drawPaper();
   canvas.width = canvas.height = SIZE;
   const g = canvas.getContext('2d')!;
@@ -119,8 +121,12 @@ export function drawMap(canvas: HTMLCanvasElement, save: Save, x: number, z: num
     g.fillStyle = '#b93f3a';
     g.fillRect(at(team.x) - 6, at(team.z) - 6, 12, 12);
   }
+  arrow(g, at(Math.max(-BOUND, Math.min(BOUND, x))), at(z), yaw);
+}
+
+function arrow(g: CanvasRenderingContext2D, x: number, y: number, yaw: number): void {
   g.save();
-  g.translate(at(Math.max(-BOUND, Math.min(BOUND, x))), at(z));
+  g.translate(x, y);
   g.rotate(Math.PI - yaw);
   g.beginPath();
   g.moveTo(0, -20);
@@ -134,4 +140,76 @@ export function drawMap(canvas: HTMLCanvasElement, save: Save, x: number, z: num
   g.strokeStyle = '#fff';
   g.stroke();
   g.restore();
+}
+
+let strip: HTMLCanvasElement | null = null;
+/** The trail runs north for miles, so its map is squeezed lengthwise. */
+const across = (x: number) => 450 + (x - TREK.x) * 0.95;
+const up = (z: number) => 852 + z * (800 / TREK.len);
+
+function drawStrip(): HTMLCanvasElement {
+  const n = 300;
+  const small = document.createElement('canvas');
+  small.width = small.height = n;
+  const s = small.getContext('2d')!;
+  const img = s.createImageData(n, n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = TREK.x + (((i + 0.5) / n) * SIZE - 450) / 0.95;
+    const z = (((j + 0.5) / n) * SIZE - 852) / (800 / TREK.len);
+    const h = trekLand(x, z);
+    const v = Math.max(0.72, Math.min(1.06, 0.97 - (trekLand(x + 4, z + 6) - h) * 0.03 + h * 0.0008));
+    const c = Math.abs((h / 8) % 1) < 0.06 && h > 6 ? 0.94 : 1;
+    const river = crossing(x, z) < 26;
+    img.data.set(river ? [134 * v, 188 * v, 205 * v, 255] : [244 * v * c, 233 * v * c, 222 * v * c, 255], (j * n + i) * 4);
+  }
+  s.putImageData(img, 0, 0);
+  const c = document.createElement('canvas');
+  c.width = c.height = SIZE;
+  const g = c.getContext('2d')!;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(small, 0, 0, SIZE, SIZE);
+  g.lineCap = g.lineJoin = 'round';
+  g.strokeStyle = '#a3584f';
+  g.lineWidth = 5;
+  g.setLineDash([2, 11]);
+  g.beginPath();
+  for (let t = 0; t <= TREK.len; t += 12) g.lineTo(across(lineX(t)), up(-t));
+  g.stroke();
+  g.setLineDash([]);
+  return c;
+}
+
+function drawTrek(canvas: HTMLCanvasElement, save: Save, x: number, z: number, yaw: number, team: { x: number; z: number } | null, goal: Objective): void {
+  strip ??= drawStrip();
+  canvas.width = canvas.height = SIZE;
+  const g = canvas.getContext('2d')!;
+  g.drawImage(strip, 0, 0);
+  g.lineWidth = 6;
+  g.strokeStyle = '#f4e9deee';
+  const label = (text: string, t: number, side: number, font = '40px Caprasimo, Georgia, serif') => {
+    g.font = font;
+    g.textAlign = side > 0 ? 'left' : 'right';
+    const px = across(lineX(t)) + side * 36;
+    g.strokeText(text, px, up(-t) + 13);
+    g.fillStyle = '#2a2140';
+    g.fillText(text, px, up(-t) + 13);
+  };
+  for (const [name, t, side] of [['Trailhead', 12, 1], ['Caribou crossing', TREK.herd, -1], ['Tolovana Crossing', TREK.river, 1], ['Windy Ridge', TREK.ridge, -1], ['Halfway Cabin', TREK.cabin, 1]] as const) {
+    label(name, t, side);
+    g.fillStyle = name === 'Halfway Cabin' && save.trek.stage ? '#f29a1f' : '#2a2140';
+    g.beginPath();
+    g.arc(across(lineX(t)), up(-t), 9, 0, 7);
+    g.fill();
+  }
+  label('to Quill Creek', TREK.len + 72, -1, 'italic 600 32px Figtree, sans-serif');
+  g.strokeStyle = '#b93f3a';
+  g.lineWidth = 5;
+  g.beginPath();
+  g.arc(across(goal.x), up(goal.z), 25, 0, 7);
+  g.stroke();
+  if (team) {
+    g.fillStyle = '#b93f3a';
+    g.fillRect(across(team.x) - 6, up(team.z) - 6, 12, 12);
+  }
+  arrow(g, across(x), up(z), yaw);
 }

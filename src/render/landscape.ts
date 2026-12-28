@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { HALF, LAKE, PLACES, TRAILS, WORLD_SIZE, heightAt, landHeight, riverDistance, riverZ, surfaceAt, type Tree } from '../world/geography';
 import type { Collision } from '../world/collision';
+import { LINE_GLSL, TREK, lineX, trekHeight, trekLand } from '../world/trek';
 import { ENV_FOG, ENV_GLSL, env } from './env';
 
 const N = 800;
@@ -70,8 +71,12 @@ function groundMap(col: Collision, trees: readonly Tree[]): THREE.DataTexture {
   return tex;
 }
 
-function terrainMaterial(map: THREE.Texture): THREE.Material {
+/** Metres of detailed ground before the start and past the end of the trail. */
+const T_PAD = 40;
+
+function terrainMaterial(map: THREE.Texture, trek = false): THREE.Material {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
+  mat.customProgramCacheKey = () => (trek ? 'ground-trek' : 'ground-valley'); // Same function, different shader
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, env, { uMap: { value: map } });
     shader.vertexShader = shader.vertexShader
@@ -82,6 +87,7 @@ function terrainMaterial(map: THREE.Texture): THREE.Material {
         varying vec3 vW;
         uniform sampler2D uMap;
         ${ENV_GLSL}
+        ${trek ? LINE_GLSL : ''}
         vec3 gNormal; float gIce, gRough; vec3 gGlow, gSpark;
         // Distance to the nearest edge of a cracked-plate pattern.
         float plates(vec2 p){
@@ -94,12 +100,21 @@ function terrainMaterial(map: THREE.Texture): THREE.Material {
         }`)
       .replace('#include <color_fragment>', `
         float dist = distance(cameraPosition, vW);
+        ${trek ? `
+        // Beside the trail everything is measured from its winding middle line.
+        float tt = -vW.z, mid = lineX(tt), bend = (lineX(tt+1.)-lineX(tt-1.))*.5;
+        float inside = step(abs(vW.x-mid), ${TREK.strip.toFixed(1)})*step(-${T_PAD}., tt)*step(tt, ${(TREK.len + T_PAD).toFixed(1)});
+        vec4 map4 = texture2D(uMap, vec2((vW.x-mid)/${(TREK.strip * 2).toFixed(1)}+.5, (tt+${T_PAD}.)/${(TREK.len + T_PAD * 2).toFixed(1)}));
+        float blow = smoothstep(${TREK.storm[0]}., ${TREK.storm[0] + 90}., tt)*(1.-smoothstep(${TREK.storm[1] - 90}., ${TREK.storm[1]}., tt));
+        float trailD = mix(7., min(7., abs(vW.x-mid)/sqrt(1.+bend*bend) + blow*(.4+2.6*texture2D(uNoise, vW.xz*.021).b)), inside), occl = map4.b*inside, wood = mix(.75, map4.a, inside);
+        map4.g = 0.;
+        float riverD = max(0., abs(tt-${TREK.river}.-10.*sin((vW.x-${TREK.x}.)*.025))-16.);` : `
         vec4 map4 = texture2D(uMap, vW.xz / ${WORLD_SIZE.toFixed(1)} + .5);
         float inside = step(max(abs(vW.x), abs(vW.z)), ${HALF.toFixed(1)});
         float trailD = mix(7., map4.r * 7., inside), occl = map4.b * inside, wood = mix(.75, map4.a, inside);
         float rz = 18.*sin(vW.x*.016) + 10.*sin(vW.x*.037+1.);
         float slope = .288*cos(vW.x*.016) + .37*cos(vW.x*.037+1.);
-        float riverD = abs(vW.z-rz)/sqrt(1.+slope*slope);
+        float riverD = abs(vW.z-rz)/sqrt(1.+slope*slope);`}
 
         vec4 nBig = texture2D(uNoise, vW.xz * vec2(.021,.034));
         vec4 nMid = texture2D(uNoise, vW.zx * vec2(.13,.085) + nBig.xy*.08);
@@ -125,7 +140,7 @@ function terrainMaterial(map: THREE.Texture): THREE.Material {
 
         // Snow: white where it catches light, blue in the hollows, dusted with needles under the trees.
         vec3 snow = mix(vec3(.80,.865,.955), vec3(.965,.972,.985), smoothstep(.25,.75, nMid.b*.55 + nBig.b*.45));
-        snow = mix(snow, vec3(.80,.83,.90), bed*(.42 + .2*nFine.b));
+        snow = mix(snow, vec3(.80,.83,.90), bed*(${trek ? '.72' : '.42'} + .2*nFine.b));
         snow = mix(snow, vec3(.99,.99,1.), berm*.5*nearT);
         float litter = smoothstep(.62,.86, nFine.a*.5+nMid.b*.55) * wood * smoothstep(60.,10.,dist) * (1.-bed);
         snow = mix(snow, vec3(.42,.40,.42), litter*.22);
@@ -185,7 +200,7 @@ function terrainMaterial(map: THREE.Texture): THREE.Material {
         }
         diffuseColor.rgb *= 1. - occl*mix(.72,.5,uLamps*.5)*vec3(1.,.93,.82);
 
-        vec2 glowUv = vW.xz/${WORLD_SIZE.toFixed(1)}+.5;
+        vec2 glowUv = (vW.xz-uGlowAt)/${WORLD_SIZE.toFixed(1)}+.5;
         gGlow = texture2D(uGlowMap, glowUv).rgb; gGlow *= gGlow*4.*inside*uLamps;
 
         // Hoarfrost: loose crystals, each flashing from its own narrow angle.
@@ -193,7 +208,7 @@ function terrainMaterial(map: THREE.Texture): THREE.Material {
         float grain = fwidth(vW.x);
         if (dist < 46. && gIce < .99) for (int k=0;k<2;k++){
           float cell = k==0 ? 15. : 5.;
-          vec2 q = vW.xz*cell; vec2 id = floor(q);
+          vec2 q = vW.xz*cell; vec2 id = mod(floor(q), 1024.);
           float r = h21(id+float(k)*31.7);
           if (r < (k==0?.55:.72)) continue;
           float r2 = h21(id+11.9), r3 = h21(id+4.4);
@@ -263,6 +278,85 @@ export function makeTerrain(col: Collision, trees: readonly Tree[]): THREE.Group
   }
   apron.setIndex(keep);
   lay(apron, (x, z) => landHeight(x, z) - (Math.max(Math.abs(x), Math.abs(z)) < HALF - 1 ? 1.2 : 0), false);
+  return group;
+}
+
+/** Shade under trees and along walls, in a strip straightened out along the trail. */
+function trekMap(col: Collision, trees: readonly Tree[]): THREE.DataTexture {
+  const w = 256;
+  const h = 3072;
+  const span = TREK.len + T_PAD * 2;
+  const data = new Uint8Array(w * h * 4);
+  const near = (x: number, z: number, r: number, f: (d: number, o: number) => void) => {
+    for (let j = Math.max(0, Math.floor(((-z - r + T_PAD) / span) * h)); j <= Math.min(h - 1, Math.ceil(((-z + r + T_PAD) / span) * h)); j++) {
+      const t = ((j + 0.5) / h) * span - T_PAD;
+      const u = (x - lineX(t)) / (TREK.strip * 2) + 0.5;
+      const k = r / (TREK.strip * 2);
+      for (let i = Math.max(0, Math.floor((u - k) * w)); i <= Math.min(w - 1, Math.ceil((u + k) * w)); i++) f(Math.hypot(((i + 0.5) / w - u) * TREK.strip * 2, t + z), (j * w + i) * 4);
+    }
+  };
+  const shade = (o: number, k: number) => { data[o + 2] = 255 - (255 - data[o + 2]) * (1 - k); };
+  for (const t of trees) {
+    const r = (t.kind === 'spruce' ? 2.3 : 1.5) * t.scale;
+    near(t.x, t.z, 7, (d, o) => {
+      if (d < 7) data[o + 3] = Math.min(255, data[o + 3] + 95 * (1 - d / 7));
+      if (d < r) shade(o, (t.kind === 'spruce' ? 0.62 : 0.4) * (1 - d / r) ** 1.4);
+    });
+  }
+  const seen = new Set<object>();
+  col.each((b) => {
+    if (b.minX < 720 || seen.has(b)) return;
+    seen.add(b);
+    const [x, z] = [(b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2];
+    const r = Math.hypot(b.maxX - b.minX, b.maxZ - b.minZ) / 2;
+    if (b.maxY - heightAt(x, z) > 0.25) near(x, z, r + 1.6, (d, o) => shade(o, 0.5 * Math.max(0, Math.min(1, (r + 1.6 - d) / 1.8))));
+  });
+  const tex = new THREE.DataTexture(data, w, h);
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** The White Mountains trail: a detailed ribbon in short lengths, and rough hills out to the haze. */
+export function makeTrekTerrain(col: Collision, trees: readonly Tree[]): THREE.Group {
+  const group = new THREE.Group();
+  const mat = terrainMaterial(trekMap(col, trees), true);
+  const lay = (sides: readonly number[], rows: readonly number[], y: (x: number, z: number) => number, keep: (side: number, t: number) => boolean, shadow: boolean) => {
+    const pos: number[] = [];
+    const nor: number[] = [];
+    const idx: number[] = [];
+    const n = new THREE.Vector3();
+    for (const t of rows) for (const s of sides) {
+      const x = lineX(t) + s;
+      const e = 1.2;
+      pos.push(x, y(x, -t), -t);
+      n.set(y(x - e, -t) - y(x + e, -t), 2 * e, y(x, -t - e) - y(x, -t + e)).normalize();
+      nor.push(n.x, n.y, n.z);
+    }
+    const w = sides.length;
+    for (let j = 1; j < rows.length; j++) for (let i = 1; i < w; i++) {
+      if (!keep((sides[i] + sides[i - 1]) / 2, (rows[j] + rows[j - 1]) / 2)) continue;
+      const a = (j - 1) * w + i - 1;
+      idx.push(a, a + 1, a + w, a + 1, a + w + 1, a + w);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setIndex(idx);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = shadow;
+    mesh.renderOrder = 2;
+    group.add(mesh);
+  };
+  const range = (from: number, to: number, step: number) => Array.from({ length: Math.round((to - from) / step) + 1 }, (_, i) => from + i * step);
+  const across = range(-TREK.strip, TREK.strip, 2.25);
+  for (let t = -T_PAD; t < TREK.len + T_PAD; t += 155) lay(across, range(t, t + 155, 2.5), trekHeight, () => true, true);
+  const out = [90, 104, 124, 150, 182, 220, 266, 320, 385, 460, 550, 660, 790];
+  lay([...out.map((v) => -v).reverse(), -45, 0, 45, ...out], range(-T_PAD - 640, TREK.len + T_PAD + 640, 20),
+    (x, z) => trekLand(x, z) - (Math.abs(x - lineX(-z)) < 97 && -z > -T_PAD && -z < TREK.len + T_PAD ? 0.35 : 0),
+    (s, t) => Math.abs(s) > TREK.strip || t < -T_PAD || t > TREK.len + T_PAD, false);
   return group;
 }
 

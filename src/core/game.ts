@@ -32,6 +32,9 @@ import { goldRush, allNotes } from '../data/extras';
 import { Adventures } from '../play/adventures';
 import { inMaze } from '../world/maze';
 import { onPipe } from '../play/pipe';
+import { Trek } from '../play/trek';
+import { FERN } from '../data/trek';
+import { beside, stormAt, trekPlace } from '../world/trek';
 import { loadSettings, type Settings } from './settings';
 
 const STEP = 1 / 60;
@@ -44,6 +47,11 @@ export class Game {
   readonly trials: Trials;
   readonly wildlife: Wildlife;
   readonly adventures: Adventures;
+  readonly trek: Trek;
+  /** Everything that's only ever seen in the Fairbanks valley. */
+  private readonly valley = new THREE.Group();
+  private readonly valleyGlow: THREE.Texture;
+  private pointScale = 1;
   private readonly skis = makeSkis();
   private readonly hatFlower = new Kit().ball(0.09, 0xf07fae, 0.17, 1.36, 0.16, { finish: 'glow' }).ball(0.05, 0xffe9a8, 0.19, 1.37, 0.22, { finish: 'glow' }).build(false);
   readonly ui: UI;
@@ -88,6 +96,12 @@ export class Game {
   private readonly spot = new THREE.Vector3();
   private slow = { frames: 0, time: 0, scale: 1 };
 
+  /** Say hello to the dogs. Kept to the long trail, where there's time for it. */
+  private readonly kennel: Interactable = {
+    id: 'dogs', label: 'Look after the dogs', x: 0, y: 0, z: 0, radius: 4.2, enabled: () => this.trek.on && !this.player.sledding && !this.team.coming,
+    run: () => this.trek.care(this.kennel.x, this.kennel.y, this.kennel.z),
+  };
+
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
@@ -101,22 +115,26 @@ export class Game {
 
     this.sky = new Atmosphere(this.scene);
     this.marks = buildLandmarks(this.col, this.halos);
-    this.scene.add(makeFlames(this.marks.flames));
+    this.valley.add(makeFlames(this.marks.flames));
+    this.scene.add(this.valley);
     const trees = plantForest();
     for (const t of trees) this.col.addPost({ x: t.x, z: t.z, r: 0.38 * t.scale, minY: t.y - 1, maxY: t.y + 5 });
     this.balls = new Snowballs(this.fx, () => this.audio.play('splat'));
     this.forest = new Forest(trees);
-    env.uGlowMap.value = lampMap(this.halos.lamps);
-    this.scene.add(makeTerrain(this.col, trees), this.forest.group, this.marks.group, this.halos.build(), this.fx.points, this.dust, this.tracks.mesh, this.balls.group, this.team.group, this.lanternLight, this.fireLight);
+    env.uGlowMap.value = this.valleyGlow = lampMap(this.halos.lamps);
+    this.valley.add(makeTerrain(this.col, trees), this.forest.group, this.marks.group, this.halos.build());
+    this.scene.add(this.fx.points, this.dust, this.tracks.mesh, this.balls.group, this.team.group, this.lanternLight, this.fireLight);
 
     const stored = storage.read(SAVE_KEY);
     this.quests = new Quests(reviveSave(stored), this.marks, this.fx, this.bus);
-    this.scene.add(this.quests.group);
+    this.valley.add(this.quests.group);
     const save = () => this.quests.save;
     this.trials = new Trials(save, this.bus, this.fx, () => { this.quests.cancelMail(); this.quests.chimeGame.stop(); });
     this.wildlife = new Wildlife(save, this.bus, this.fx);
     this.adventures = new Adventures(save, this.bus, this.fx);
-    this.scene.add(this.trials.group, this.wildlife.group, this.adventures.group);
+    this.valley.add(this.trials.group, this.wildlife.group, this.adventures.group);
+    this.trek = new Trek(save, this.bus, this.fx, this.col, (talk) => { this.audio.voice(FERN.voice); this.ui.openTalk(FERN, talk); });
+    this.scene.add(this.trek.group);
 
     this.hero = makeGnome({ parka: 0xc4453d, hat: 0x2f7f86, trim: 0xf3e6d2 });
     this.frostHair = this.buildFrostHair();
@@ -128,7 +146,7 @@ export class Game {
       const y = heightAt(p.x, p.z);
       gnome.root.position.set(p.x, y, p.z);
       gnome.root.rotation.y = p.yaw;
-      this.scene.add(gnome.root);
+      this.valley.add(gnome.root);
       this.people.push({ gnome, x: p.x, y, z: p.z, yaw: p.yaw, home: p.yaw });
       this.col.addPost({ x: p.x, z: p.z, r: 0.45, minY: y, maxY: y + 1.8 });
       this.doors.push({
@@ -162,6 +180,8 @@ export class Game {
       ...this.trials.interactables,
       ...this.adventures.interactables,
       ...this.wildlife.animals.map((a) => a.door),
+      ...this.trek.interactables,
+      this.kennel,
     );
 
     for (const d of DOGS) {
@@ -170,12 +190,12 @@ export class Game {
       const [x, z] = LANTERN_SPOT[d.from];
       dog.root.position.set(x + 2.3, heightAt(x + 2.3, z + 1.2), z + 1.2);
       dog.root.rotation.y = 0.6;
-      this.scene.add(dog.root);
+      this.valley.add(dog.root);
       this.strays.push({ dog, from: d.from });
     }
     for (const [cx, cz] of [[-88, -118], [58, 92], [150, -100]]) {
       const rig = makeMoose();
-      this.scene.add(rig.root);
+      this.valley.add(rig.root);
       const door = this.wildlife.sketchDoor('moose', cx + 9, cz + 9, 10);
       this.doors.push(door);
       this.moose.push({ rig, door, x: cx + 9, z: cz + 9, yaw: 0, speed: 0, cx, cz, wait: 2 });
@@ -227,7 +247,8 @@ export class Game {
     const spot = this.col.resolve(s.x, heightAt(s.x, s.z), s.z, 0.5, 1.3);
     this.player.place(spot.x, spot.z, Math.PI);
     this.player.sledding = this.player.skiing = false;
-    if (home) this.team.park(PLACES.plaza.x - 9, PLACES.plaza.z + 13, Math.PI - 0.5);
+    if (s.trek.on) this.team.park(spot.x + 2.4, spot.z, Math.PI);
+    else if (home) this.team.park(PLACES.plaza.x - 9, PLACES.plaza.z + 13, Math.PI - 0.5);
     else this.team.park(spot.x + 3, spot.z + 1, Math.PI);
     this.syncFromSave();
     this.player.warmth = this.player.maxWarmth;
@@ -244,20 +265,74 @@ export class Game {
       this.adventures.reset();
       this.quests.chimeGame.stop();
       this.quests.sync();
+      this.country();
       this.spawn(true);
       this.sky.setAct(0, true);
       this.sky.boost = 0;
       this.persist();
     }
-    this.ui.show('play');
     const s = this.quests.save;
+    if (s.trek.on) return this.travel('Waking the dogs…', () => this.spawn(false), () => this.ui.banner('Welcome back', this.goal.text));
+    this.ui.show('play');
     this.ui.banner(s.hasLantern ? 'Welcome back' : 'December 21', s.hasLantern ? this.quests.objective(this.player.pos.x, this.player.pos.z).text : 'Three hours and forty-one minutes of daylight. Use them well.');
     const unseen = PLACE_LIST.filter((p) => ['birchhill', 'garden', 'lake', 'angel'].includes(p.id) && !s.places.includes(p.id));
     if (s.hasLantern && unseen.length) this.ui.toast(`On the map to explore: ${unseen.map((p) => p.name).join(', ')}`);
   }
 
+  /** Shows either the valley or the long trail, laying the trail out the first time. */
+  private country(): void {
+    const on = this.trek.on;
+    if (on) this.trek.build(this.pointScale);
+    this.valley.visible = !on;
+    this.trek.group.visible = on;
+    this.ui.away = on;
+    this.team.carry(this.trek.load, on);
+    env.uGlowMap.value = this.valleyGlow;
+    env.uGlowAt.value.set(0, 0);
+    if (!on) {
+      this.player.chillScale = this.player.pep = 1;
+      this.sky.storm = this.audio.gale = 0;
+    }
+  }
+
+  /** Changes country behind a curtain, so nobody sees the scenery being built. */
+  private travel(text: string, move: () => void, arrive: () => void): void {
+    this.trials.stop();
+    this.quests.cancelMail();
+    this.quests.chimeGame.stop();
+    this.ui.show('cinema');
+    this.ui.toast('');
+    this.ui.veil(text);
+    window.setTimeout(() => {
+      this.country();
+      move();
+      this.sky.setAct(this.trek.on ? this.trek.act(-this.player.pos.z) : this.quests.act, true);
+      this.frame(1 / 60);
+      this.persist();
+      this.slow.frames = this.slow.time = 0;
+      this.ui.veil(null);
+      this.ui.show('play');
+      arrive();
+    }, 150);
+  }
+
+  private setOut(): void {
+    const s = this.quests.save;
+    this.trek.restart();
+    [s.x, s.z] = [beside(3, 0).x - 2.6, -3];
+    this.travel('Lashing the flame to the sled…', () => this.spawn(false), () => this.ui.banner('The flame goes north', 'Say hello to the team, and they’ll run a little faster. Then press Shift when you’re ready.'));
+  }
+
+  private goHome(): void {
+    const s = this.quests.save;
+    s.trek.on = false;
+    [s.x, s.z] = [PLACES.plaza.x + 1, PLACES.plaza.z + 14];
+    this.travel('Riding home…', () => this.spawn(true), () => this.ui.banner('Home again', s.trek.stage ? 'Ask Birdie when you want to run the trail again.' : 'The flame will keep. Birdie can send you out again any time.'));
+  }
+
   private get goal(): Objective {
     const p = this.player.pos;
+    if (this.trek.on) return this.trek.objective(p);
     return this.trials.objective ?? (this.quests.mail ? null : this.adventures.objective(p.x, p.z)) ?? this.quests.objective(p.x, p.z, p.y);
   }
 
@@ -275,7 +350,8 @@ export class Game {
     this.player.maxWarmth = 100 + s.cocoa.length * 10 + (s.soaked ? 20 : 0) + (s.fish.length === FISH.length ? 10 : 0);
     this.team.hitch(teamFor(s));
     for (const d of this.strays) d.dog.root.visible = !s.lit.includes(d.from as never);
-    this.sky.setAct(this.quests.act);
+    this.trek.sync();
+    if (!s.trek.on) this.sky.setAct(this.quests.act);
     this.audio.layers = s.lit.length;
   }
 
@@ -288,6 +364,14 @@ export class Game {
 
   private act(a: StoryAction): void {
     const s = this.quests.save;
+    if (a === 'trek-go') return this.setOut();
+    if (a === 'trek-home') return this.goHome();
+    if (a === 'trek-light') return this.trek.light(this.player);
+    if (a === 'trek-wood') {
+      s.trek.met = true;
+      this.bus.emit('changed');
+      return this.ui.toast('Look for orange twine around the yard');
+    }
     if (a === 'give-lantern') {
       s.hasLantern = true;
       this.syncFromSave();
@@ -312,7 +396,7 @@ export class Game {
   private onScreen(s: Screen): void {
     if (s === 'map') {
       const p = this.player;
-      this.ui.renderMap(this.quests.save, p.pos.x, p.pos.z, p.yaw, this.team.size && !p.sledding ? { x: this.team.pos.x, z: this.team.pos.z } : null, this.goal);
+      this.ui.renderMap(this.quests.save, p.pos.x, p.pos.z, p.yaw, this.team.size && !p.sledding ? { x: this.team.pos.x, z: this.team.pos.z } : null, this.trek.on ? this.trek.objective(p.pos, false) : this.goal);
     }
     if (s === 'pause') this.persist();
   }
@@ -339,7 +423,8 @@ export class Game {
     this.sky.resize(w * ratio, h * ratio);
     this.rig.setAspect(w / h);
     const scale = (h * ratio) / (2 * Math.tan((this.rig.fov * Math.PI) / 360));
-    for (const m of [this.fx.points.material, this.dust.material, this.halos.mesh!.material]) m.uniforms.uScale.value = scale;
+    this.pointScale = scale;
+    for (const m of [this.fx.points.material, this.dust.material, this.halos.mesh!.material, ...(this.trek.built ? [this.trek.built.halos.mesh!.material] : [])]) m.uniforms.uScale.value = scale;
   }
 
   // --- loop -----------------------------------------------------------------------------------
@@ -384,7 +469,9 @@ export class Game {
     }
     this.present(dt, running ? this.accumulator / STEP : 1);
     if (!draw) return;
-    this.forest.update(this.renderer, this.rig.camera.position);
+    const eye = this.rig.camera.position;
+    if (this.trek.on && this.ui.screen !== 'title') this.trek.built?.forest.update(this.renderer, eye);
+    else this.forest.update(this.renderer, eye);
     this.sky.prepare(this.renderer, this.rig.camera);
     if (this.settings.quality === 'low') this.renderer.render(this.scene, this.rig.camera);
     else this.composer.render();
@@ -395,12 +482,15 @@ export class Game {
     const s = this.quests.save;
     const free = this.ui.screen === 'play';
     if (this.ui.screen === 'talk' && (frame.act || frame.jump)) this.ui.advance();
-    const input = free ? frame : IDLE;
+    const away = this.trek.on;
+    const input = !free ? IDLE : away ? this.trek.steer(p, frame) : frame;
+    const marks = away && this.trek.built ? this.trek.built.marks : this.marks;
 
     const pool = this.marks.pool;
     const bathing = Math.hypot(p.pos.x - pool.x, p.pos.z - pool.z) < pool.r && p.pos.y < pool.y + 0.3;
-    const warm = bathing || this.marks.fires.some((f) => Math.hypot(f.x - p.pos.x, f.z - p.pos.z) < 5.5)
-      || s.lit.some((id) => Math.hypot(this.marks.lanterns[id].x - p.pos.x, this.marks.lanterns[id].z - p.pos.z) < 6);
+    const warm = bathing || marks.fires.some((f) => Math.hypot(f.x - p.pos.x, f.z - p.pos.z) < 5.5)
+      || s.lit.some((id) => Math.hypot(this.marks.lanterns[id].x - p.pos.x, this.marks.lanterns[id].z - p.pos.z) < 6)
+      || (s.trek.stage > 0 && Math.hypot(FERN.x - p.pos.x, FERN.z - p.pos.z) < 9);
     p.rails = !this.trials.noRails;
     const ev = p.step(STEP, input, p.riding ? sledView(p) : this.rig.yaw, !free, this.col, this.team.size, warm);
 
@@ -430,11 +520,18 @@ export class Game {
       this.audio.play('throw');
     }
     this.balls.update(STEP, this.quests.targets, this.col);
-    this.quests.update(STEP, this.time, p);
-    this.trials.update(STEP, p);
-    this.wildlife.update(STEP, p, this.col);
-    this.adventures.update(STEP, p);
-    this.updateMoose();
+    if (away) {
+      if (free && this.trek.built) this.trek.update(STEP, p);
+      const t = this.team;
+      Object.assign(this.kennel, { x: t.pos.x + Math.sin(t.yaw) * 3.4, y: t.pos.y, z: t.pos.z + Math.cos(t.yaw) * 3.4 });
+      this.sky.setAct(this.trek.act(-p.pos.z));
+    } else {
+      this.quests.update(STEP, this.time, p);
+      this.trials.update(STEP, p);
+      this.wildlife.update(STEP, p, this.col);
+      this.adventures.update(STEP, p);
+      this.updateMoose();
+    }
 
     if (bathing && !s.soaked) {
       s.soaked = true;
@@ -606,6 +703,7 @@ export class Game {
     const pos = this.at.lerpVectors(p.prev, p.pos, alpha);
     const yaw = p.prevYaw + wrapAngle(p.yaw - p.prevYaw) * alpha;
     const calm = this.settings.calm;
+    const marks = this.trek.on && this.trek.built ? this.trek.built.marks : this.marks;
 
     if (this.cinema >= 0) {
       const t = this.cinema / 17;
@@ -644,6 +742,15 @@ export class Game {
       g.gnome.root.rotation.y = g.yaw;
       if (d < 60) g.gnome.animate(dt, this.time + i * 1.7, 0, 'walk');
     });
+    const away = this.trek.on && !!this.trek.built && screen !== 'title';
+    if (away) {
+      const t = -pos.z;
+      this.trek.render(dt, this.time, pos.x, pos.z, p.warmth / p.maxWarmth);
+      this.sky.storm = this.audio.gale = stormAt(t);
+      const glow = this.trek.built!.glow.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a));
+      env.uGlowMap.value = glow.map;
+      env.uGlowAt.value.copy(glow.at);
+    }
     for (const d of this.strays) if (d.dog.root.visible) d.dog.animate(dt, this.time, 0);
     this.trials.render(this.time);
     this.adventures.render(dt, this.time);
@@ -655,7 +762,7 @@ export class Game {
 
     if ((this.plumeTimer -= dt) < 0) {
       this.plumeTimer = 0.16;
-      for (const pl of this.marks.plumes) if (Math.hypot(pl.x - pos.x, pl.z - pos.z) < 95 && Math.random() < 0.55) this.fx.plume(pl.x, pl.y, pl.z, pl.wide);
+      for (const pl of marks.plumes) if (Math.hypot(pl.x - pos.x, pl.z - pos.z) < 95 && Math.random() < 0.55) this.fx.plume(pl.x, pl.y, pl.z, pl.wide);
     }
     if ((this.breathTimer -= dt * (1 + p.speed * 0.12)) < 0) {
       this.breathTimer = 2.2;
@@ -666,9 +773,9 @@ export class Game {
     const lamps = this.sky.lampLevel;
     this.lanternLight.position.set(this.hero.root.position.x + Math.cos(yaw) * -0.4, pos.y + 1.1, this.hero.root.position.z + Math.sin(yaw) * 0.4);
     this.lanternLight.intensity = s.hasLantern ? lamps * 5.5 * (0.95 + Math.sin(this.time * 8) * 0.05) : 0;
-    let fire = this.marks.fires[0];
+    let fire = marks.fires[0];
     let fireD = Infinity;
-    for (const f of this.marks.fires) {
+    for (const f of marks.fires) {
       const d = Math.hypot(f.x - pos.x, f.z - pos.z);
       if (d < fireD) { fireD = d; fire = f; }
     }
@@ -679,17 +786,17 @@ export class Game {
     this.sky.update(dt, this.time, screen === 'title' ? new THREE.Vector3(PLACES.plaza.x, PLACES.plaza.h, PLACES.plaza.z) : pos, eye);
     this.dust.material.uniforms.uTime.value = calm ? 0 : this.time;
     this.dust.material.uniforms.uEye.value.copy(eye);
-    const halo = this.halos.mesh!.material.uniforms;
+    const halo = (away ? this.trek.built!.halos : this.halos).mesh!.material.uniforms;
     halo.uLevel.value = lamps;
     halo.uFog.value = (this.scene.fog as THREE.FogExp2).density;
     this.audio.update(dt, p.speed, p.riding, pos.y, p.sledding);
 
     const goal = this.goal;
     this.ui.hud(dt, {
-      place: nearestPlace(p.pos.x, p.pos.z)?.name ?? (p.surface === 'ice' ? 'Chena River' : 'Tanana Valley'),
-      temp: temperatureAt(p.pos.x, p.pos.z), act: this.sky.actName, goal, dist: Math.hypot(goal.x - p.pos.x, goal.z - p.pos.z), busy: this.trials.activity ?? this.adventures.activity ?? this.quests.activity,
+      flame: away, place: away ? trekPlace(-p.pos.z) : nearestPlace(p.pos.x, p.pos.z)?.name ?? (p.surface === 'ice' ? 'Chena River' : 'Tanana Valley'),
+      temp: away ? Math.round(-31 - 13 * stormAt(-p.pos.z) - Math.max(0, p.pos.y) * 0.1) : temperatureAt(p.pos.x, p.pos.z), act: this.sky.actName, goal, dist: goal.far ?? Math.hypot(goal.x - p.pos.x, goal.z - p.pos.z), busy: away ? this.trek.activity(p) : this.trials.activity ?? this.adventures.activity ?? this.quests.activity,
       camYaw: this.rig.yaw, goalYaw: Math.atan2(goal.x - p.pos.x, goal.z - p.pos.z), warmth: p.warmth, maxWarmth: p.maxWarmth, speed: p.speed, sledding: p.riding, skis: s.skis,
-      lit: s.lit.length, prompt: this.near?.label ?? null, mark: this.goalMark(goal, Math.hypot(goal.x - p.pos.x, goal.z - p.pos.z)),
+      lit: s.lit.length, prompt: this.near?.label ?? null, mark: this.goalMark(goal, goal.far ?? Math.hypot(goal.x - p.pos.x, goal.z - p.pos.z)),
     });
   }
 

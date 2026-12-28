@@ -5,7 +5,7 @@ import { LANTERNS, type Save } from '../core/save';
 import { COCOA, NUGGETS, PLACES } from '../world/geography';
 
 export type PersonId = 'birdie' | 'hollis' | 'margo' | 'gus' | 'pippa' | 'sol' | 'wren' | 'juniper' | 'opal' | 'walt' | 'rowan';
-export type StoryAction = 'give-lantern' | 'start-creamers' | 'start-icepark' | 'start-dredge' | 'start-northpole' | 'run-mail' | 'take-skis' | 'start-garden';
+export type StoryAction = 'give-lantern' | 'start-creamers' | 'start-icepark' | 'start-dredge' | 'start-northpole' | 'run-mail' | 'take-skis' | 'start-garden' | 'trek-go' | 'trek-home' | 'trek-wood' | 'trek-light';
 
 export interface Person { id: PersonId; name: string; role: string; x: number; z: number; yaw: number; voice: number; look: GnomeLook }
 
@@ -43,7 +43,21 @@ export function talkTo(id: PersonId, s: Save): Talk {
   const left = LANTERNS.length - lit;
   switch (id) {
     case 'birdie':
-      if (s.finale) return { lines: ['Would you look at that sky. I forgot to wind the clock, and for once nobody minded.', 'From here on we gain a few minutes of light every day. By June you’ll be begging it to get dark.'] };
+      if (s.finale && s.trek.stage > 0)
+        return {
+          lines: ['Fern radioed from the halfway cabin. Said a small person with very good dogs came out of the blow carrying a light.', 'Quill Creek is still a couple of days past Fern’s. When the pass opens, you’ll be the first to know.'],
+          choice: { label: 'Run the trail again', action: 'trek-go' },
+        };
+      if (s.finale)
+        return {
+          lines: [
+            'Would you look at that sky. I forgot to wind the clock, and for once nobody minded.',
+            'I’ve been watching the north from up in the tower. There’s one place still dark. Quill Creek, way out past the White Mountains. Their lantern went cold weeks ago.',
+            'In 1925 the mushers ran medicine to Nome, team to team, through the worst of it. We’ve no need to hurry like that. But a flame off our Heart Lantern, carried by sled? That could light theirs.',
+            'It’s a long trail, so take it a cabin at a time. The wind will pull at the flame, but it won’t go out. It’s stubborn. You’d get along.',
+          ],
+          choice: { label: 'Carry the flame north', action: 'trek-go' },
+        };
       if (!s.hasLantern)
         return {
           lines: [
@@ -146,7 +160,7 @@ export function talkTo(id: PersonId, s: Save): Talk {
   }
 }
 
-export interface Objective { text: string; place: PlaceId; x: number; z: number; /** Ground level unless given. */ y?: number }
+export interface Objective { text: string; place: PlaceId; x: number; z: number; /** Ground level unless given. */ y?: number; /** Metres still to go, when the way there isn't straight. */ far?: number }
 
 const TASK: Record<LanternId, (s: Save) => string> = {
   creamers: (s) => `Get the bells back from the ravens, ${s.bells.length} of 3`,
@@ -167,6 +181,7 @@ export function objectiveFor(s: Save, x = s.x, z = s.z): Objective {
   if (lightable) return { text: 'Light the Heart Lantern', place: lightable, x: LANTERN_SPOT[lightable][0], z: LANTERN_SPOT[lightable][1] };
   const open = LANTERNS.filter((l) => !s.lit.includes(l));
   if (!open.length) {
+    if (s.finale && !s.trek.stage) return { text: 'Birdie has spotted something to the north', place: 'plaza', x: person('birdie').x, z: person('birdie').z };
     if (s.finale) return { text: `Explore the valley. Cocoa found: ${s.cocoa.length} of ${COCOA.length}`, place: 'plaza', x: PLACES.plaza.x, z: PLACES.plaza.z };
     return { text: 'Climb Murphy Dome and light the beacon', place: 'dome', x: PLACES.dome.x + 1, z: PLACES.dome.z - 1 };
   }

@@ -27,7 +27,7 @@ export function makeSpring(r: number): THREE.Mesh {
         vec3 sk = mix(uSkyLow,uSkyTop,pow(clamp(rr.y,0.,1.),.5));
         sk += uSunCol*pow(max(0.,dot(rr,normalize(uSunDir))),140.)*2.;
         sk += vec3(.12,.85,.45)*uAuroraLight*texture2D(uNoise, rr.xz*.4).b*.7;
-        vec3 lamp = texture2D(uGlowMap,(vWP.xz+gW.xz*9.)/560.+.5).rgb; lamp *= lamp*4.*uLamps;
+        vec3 lamp = texture2D(uGlowMap,(vWP.xz+gW.xz*9.-uGlowAt)/560.+.5).rgb; lamp *= lamp*4.*uLamps;
         totalEmissiveRadiance += sk*fres + lamp*(.10+fres*.8) + diffuseColor.rgb*(.16+.5*uLamps);
         diffuseColor.a = max(diffuseColor.a, fres);`)
       .replace('#include <fog_fragment>', ENV_FOG('vWP'));

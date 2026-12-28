@@ -31,6 +31,8 @@ export class Audio {
   private lastNote = 3;
   private bark = 0;
   layers = 0;
+  /** 0 to 1: how hard it's blowing. */
+  gale = 0;
   musicVolume = 0.7;
   sfxVolume = 0.8;
 
@@ -131,7 +133,7 @@ export class Audio {
   update(dt: number, speed: number, sledding: boolean, height: number, dogs = sledding): void {
     const c = this.ctx;
     if (!c || c.state !== 'running') return;
-    this.wind.gain.setTargetAtTime(this.sfxVolume * (0.02 + Math.max(0, height - 12) * 0.0022 + (sledding ? speed * 0.003 : 0)), c.currentTime, 0.3);
+    this.wind.gain.setTargetAtTime(this.sfxVolume * (0.02 + this.gale * 0.2 + Math.max(0, height - 12) * 0.0022 + (sledding ? speed * 0.003 : 0)), c.currentTime, 0.3);
     this.hiss.gain.setTargetAtTime(sledding ? this.sfxVolume * Math.min(0.055, speed * 0.0032) : 0, c.currentTime, 0.08);
     if (dogs && speed > 9 && (this.bark -= dt) < 0) {
       this.bark = 5 + Math.random() * 9;
@@ -210,6 +212,7 @@ export class Audio {
       case 'whistle': this.tone(s, 1500, 0.1, t, 0.14, 'sine', 0.02, 2200); this.tone(s, 1700, 0.11, t + 0.19, 0.3, 'sine', 0.03, 2500); break;
       case 'hike': this.play('bark', 1.1); this.puff(600, 0.8, 0.2, 0.3); break;
       case 'raven': for (const d of [0, 0.19]) { this.tone(s, 330, 0.07, t + d, 0.15, 'sawtooth', 0.02, 240); this.puff(1300, 3, 0.13, 0.13, d); } break;
+      case 'crack': this.tone(s, 1900, 0.07, t, 0.35, 'sine', 0.002, 240); this.tone(s, 900, 0.05, t + 0.12, 0.5, 'sine', 0.002, 130); break; // River ice sings as it takes weight
       case 'splash': this.puff(1000, 0.6, 0.2, 0.3); break;
       case 'ui': this.tone(s, 700, 0.05, t, 0.05, 'triangle'); break;
     }

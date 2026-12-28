@@ -1,4 +1,5 @@
 import type { Place, PlaceId, Surface } from '../types';
+import { boundTrek, onTrek, trekHeight, trekSurface } from './trek';
 
 /**
  * The Tanana Valley, squeezed into a playable square. +x is east and +z is south, and every
@@ -82,6 +83,15 @@ export function trailDistance(x: number, z: number): number {
 }
 
 export function heightAt(x: number, z: number): number {
+  if (onTrek(x)) return trekHeight(x, z);
+  return valleyHeight(x, z);
+}
+
+/** Keeps anyone on foot or runners inside the country they're in. */
+export const inBounds = (x: number, z: number): { x: number; z: number } =>
+  onTrek(x) ? boundTrek(x, z) : { x: Math.max(-BOUND, Math.min(BOUND, x)), z: Math.max(-BOUND, Math.min(BOUND, z)) };
+
+function valleyHeight(x: number, z: number): number {
   const roll =
     Math.sin(x * 0.041 + 1.3) * Math.cos(z * 0.037) * 1.5 +
     Math.sin(x * 0.017 - z * 0.023) * 2.2 +
@@ -113,7 +123,7 @@ export function heightAt(x: number, z: number): number {
 /** The hills carry on past the edge of the map, to be looked at and never reached. */
 export function landHeight(x: number, z: number): number {
   const out = Math.max(Math.abs(x), Math.abs(z));
-  const h = heightAt(x, z);
+  const h = valleyHeight(x, z);
   if (out <= HALF) return h;
   const t = smooth(HALF - 10, HALF + 220, out) * smooth(22, 130, riverDistance(x, z));
   const swell = 0.5 + 0.5 * Math.sin(x * 0.0113 + 1.7) * Math.cos(z * 0.0127 + 0.6) + 0.22 * Math.sin(x * 0.029 + z * 0.021);
@@ -125,6 +135,7 @@ export const FISH_HOLES: ReadonlyArray<readonly [number, number]> = [[71, 205], 
 const POND = { x: PLACES.icepark.x + 2, z: PLACES.icepark.z - 2, r: 13 };
 
 export function surfaceAt(x: number, z: number): Surface {
+  if (onTrek(x)) return trekSurface(x, z);
   if (riverDistance(x, z) < 11.5) return 'ice';
   if (Math.hypot(x - POND.x, z - POND.z) < POND.r) return 'ice';
   if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r) return 'ice';

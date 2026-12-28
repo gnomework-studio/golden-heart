@@ -2,6 +2,8 @@
 
 A cozy 3D game set in Fairbanks, Alaska on the winter solstice. Ice fog has settled over the valley. Borrow a sled and a lead dog, relight four Heart Lanterns, and bring back the aurora. Each lantern lifts the fog a little, adds a dog to your team and adds a layer to the music.
 
+Once the sky is back, Birdie has a longer trip for you: chapter two carries a flame from the Heart Lanterns north by sled toward Quill Creek, the one village still dark. The first leg, over Windy Ridge to the halfway cabin, is playable now.
+
 Away from the story there's skiing on Birch Hill, a snow maze at the botanical garden, ice fishing on Chena Lake, and a climb and glide at Angel Rocks. Between the landmarks there are seven animals to creep up on and sketch, and six timed runs with medals and a ghost of your best.
 
 **Play it: https://gnomework-studio.github.io/golden-heart/**
@@ -45,6 +47,8 @@ The web version installs as an app and plays offline after the first visit. On A
 | People, dogs, dialogue, objectives | `src/data/story.ts` |
 | Field notes, timed runs and medal times | `src/data/extras.ts` |
 | Fishing and the snow maze | `src/play/fishing.ts`, `src/play/adventures.ts`, `src/world/maze.ts` |
+| Chapter two: the trail's shape and places | `src/world/trek.ts`, `src/world/trekscape.ts` |
+| Chapter two: what happens, and what's said | `src/play/trek.ts`, `src/data/trek.ts` |
 | Animals, timed run rules | `src/play/wildlife.ts`, `src/play/trials.ts` |
 | Quest rules | `src/play/quests.ts` |
 | Walking and sledding feel | `src/play/player.ts` |

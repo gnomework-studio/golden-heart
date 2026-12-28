@@ -99,6 +99,8 @@ describe('the story', () => {
       });
       expect(objectiveFor(q.save).place).toBe('dome');
       q.save.finale = true;
+      expect(objectiveFor(q.save).text).toContain('Birdie');
+      q.save.trek.stage = 1;
       expect(objectiveFor(q.save).text).toContain('Explore');
     }
   });

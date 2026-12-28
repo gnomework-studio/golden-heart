@@ -1,6 +1,7 @@
 /** Story text names keys. On a phone it should name the buttons on the screen. */
 const TOUCH: ReadonlyArray<readonly [RegExp, string]> = [
   [/Press Shift/g, 'Tap Sled'],
+  [/press Shift/g, 'tap Sled'],
   [/with Shift/g, 'with Sled'],
   [/Press M/g, 'Tap Map'],
   [/Hold X to creep closer/g, 'Push the stick gently to creep closer'],
