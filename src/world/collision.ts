@@ -49,6 +49,11 @@ export class Collision {
     }
   }
 
+  /** Forgets everything east of a line, so another stretch of country can be laid out there. */
+  clearEast(x: number): void {
+    for (const map of [this.boxes, this.posts]) for (const k of [...map.keys()]) if (Math.round(k / 4096) * CELL > x) map.delete(k);
+  }
+
   addPost(p: Post): void {
     for (let cx = Math.floor((p.x - p.r - 1) / CELL); cx <= Math.floor((p.x + p.r + 1) / CELL); cx++) {
       for (let cz = Math.floor((p.z - p.r - 1) / CELL); cz <= Math.floor((p.z + p.r + 1) / CELL); cz++) {

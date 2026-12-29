@@ -232,6 +232,17 @@ export class UI {
     el(box, '#e-back').addEventListener('click', () => this.show('play'));
   }
 
+  /** The end of chapter two. */
+  renderArrival(save: Save): void {
+    const box = el(this.root, '#ending');
+    box.innerHTML = `<div class="card"><h2>Every light, all the way home</h2>
+      <p>One small flame, six good dogs, and five lights in a row where there used to be one. Nobody in Quill Creek is going to bed.</p>
+      <p>Tok wants to know if there’s salmon. There is.</p>
+      <dl><dt>Time on the trail</dt><dd>${time(save.seconds)}</dd><dt>Cabins along the way</dt><dd>3</dd><dt>Mittens recovered</dt><dd>2</dd><dt>Times the flame went out</dt><dd>None</dd></dl>
+      <div class="row"><button class="solid" id="e-back">Stay for cocoa</button></div></div>`;
+    el(box, '#e-back').addEventListener('click', () => this.show('play'));
+  }
+
   // --- conversation ---------------------------------------------------------------------------
 
   openTalk(who: Pick<Person, 'name' | 'role'>, talk: Talk): void {

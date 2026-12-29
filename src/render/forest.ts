@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { makeSpecies, makeTuft, paintFoliage, type Species } from '../art/foliage';
 import { HALF, PLACE_LIST, heightAt, landHeight, riverDistance, rng, surfaceAt, trailDistance, type Tree } from '../world/geography';
-import { TREK, crossing, lateral, lineX, trekHeight, trekLand, trekSurface } from '../world/trek';
+import { TREK, iceDist, lateral, lineX, trekHeight, trekLand, trekSurface } from '../world/trek';
 import { ENV_FOG, ENV_GLSL, env } from './env';
 
 /** Real branches up close, flat portraits of the same trees beyond. They swap through a slow dissolve. */
@@ -115,14 +115,14 @@ export const TRAIL: Land = {
     const t = ends ? (r() < 0.5 ? -40 - r() * 330 : TREK.len + 40 + r() * 330) : -40 + r() * (TREK.len + 80);
     const x = lineX(t) + (r() < 0.5 ? -1 : 1) * (ends ? r() * 300 : TREK.strip - 4 + 400 * r() ** 1.5);
     const y = trekLand(x, -t);
-    return crossing(x, -t) < 33 || (y > 24 && r() < 0.8) ? null : { x, y, z: -t };
+    return iceDist(x, -t) < 5 || (y > 24 && r() < 0.8) ? null : { x, y, z: -t };
   },
   bush: (r) => {
     const t = r() * TREK.len;
     const x = lineX(t) + (r() - 0.5) * 130;
     const trail = Math.abs(lateral(x, -t));
-    if (trail < 4 || crossing(x, -t) < 28 || trekSurface(x, -t) !== 'snow') return null;
-    return { x, y: trekHeight(x, -t), z: -t, likely: Math.max(crossing(x, -t) < 50 ? 1 : 0, trail < 11 ? 0.7 : 0, 0.14) };
+    if (trail < 4 || iceDist(x, -t) < 0 || trekSurface(x, -t) !== 'snow') return null;
+    return { x, y: trekHeight(x, -t), z: -t, likely: Math.max(iceDist(x, -t) < 22 ? 1 : 0, trail < 11 ? 0.7 : 0, 0.14) };
   },
 };
 
@@ -206,6 +206,17 @@ export class Forest {
     this.farMesh.frustumCulled = false;
     this.group.add(this.farMesh);
     this.undergrowth(look, r);
+  }
+
+  /** Lets go of everything but the trees themselves, which every forest shares. */
+  dispose(): void {
+    for (const o of this.group.children) {
+      const m = o as THREE.Mesh;
+      if (!this.species.some((s) => s.geometry === m.geometry)) m.geometry.dispose();
+      if (m instanceof THREE.InstancedMesh) m.dispose();
+      (m.material as THREE.Material).dispose();
+      m.customDepthMaterial?.dispose();
+    }
   }
 
   private addPortrait(spot: number[], shape: number[], x: number, y: number, z: number, kind: number, wide: number, tall: number, rot: number): void {

@@ -11,6 +11,8 @@ export class DogTeam {
   readonly pos = new THREE.Vector3();
   yaw = Math.PI;
   coming = false;
+  /** Which way the string is straining, on top of any steering. Strongest at the front. */
+  lean = 0;
   private readonly sled = makeSled();
   private dogs: Dog[] = [];
   private lines: THREE.Group[] = [];
@@ -98,7 +100,7 @@ export class DogTeam {
     let py = y + 0.35;
     this.rows().forEach((row, r) => {
       // Each row turns a little further than the one behind it, so the string bends through corners.
-      const want = yaw + steer * 0.24 * (r + 1);
+      const want = yaw + (steer * 0.24 + this.lean * 0.13) * (r + 1);
       this.bend[r] += wrapAngle(want - this.bend[r]) * Math.min(1, dt * 7);
       const a = this.bend[r];
       const nx = px + Math.sin(a) * 1.85;

@@ -1,6 +1,6 @@
 import { BOUND, HALF, PLACE_LIST, TRAILS, TRIAL_SPOTS, heightAt, riverZ } from '../world/geography';
 import { isOpen, runInfo } from '../data/extras';
-import { TREK, crossing, lineX, trekLand } from '../world/trek';
+import { TREK, iceDist, legIndex, legNow, lineX, trekLand } from '../world/trek';
 import type { Save } from '../core/save';
 import { LANTERN_SPOT, type Objective } from '../data/story';
 
@@ -142,7 +142,7 @@ function arrow(g: CanvasRenderingContext2D, x: number, y: number, yaw: number): 
   g.restore();
 }
 
-let strip: HTMLCanvasElement | null = null;
+let strip: { leg: number; paper: HTMLCanvasElement } | null = null;
 /** The trail runs north for miles, so its map is squeezed lengthwise. */
 const across = (x: number) => 450 + (x - TREK.x) * 0.95;
 const up = (z: number) => 852 + z * (800 / TREK.len);
@@ -159,7 +159,7 @@ function drawStrip(): HTMLCanvasElement {
     const h = trekLand(x, z);
     const v = Math.max(0.72, Math.min(1.06, 0.97 - (trekLand(x + 4, z + 6) - h) * 0.03 + h * 0.0008));
     const c = Math.abs((h / 8) % 1) < 0.06 && h > 6 ? 0.94 : 1;
-    const river = crossing(x, z) < 26;
+    const river = iceDist(x, z) < -2;
     img.data.set(river ? [134 * v, 188 * v, 205 * v, 255] : [244 * v * c, 233 * v * c, 222 * v * c, 255], (j * n + i) * 4);
   }
   s.putImageData(img, 0, 0);
@@ -180,10 +180,10 @@ function drawStrip(): HTMLCanvasElement {
 }
 
 function drawTrek(canvas: HTMLCanvasElement, save: Save, x: number, z: number, yaw: number, team: { x: number; z: number } | null, goal: Objective): void {
-  strip ??= drawStrip();
+  if (strip?.leg !== legIndex()) strip = { leg: legIndex(), paper: drawStrip() };
   canvas.width = canvas.height = SIZE;
   const g = canvas.getContext('2d')!;
-  g.drawImage(strip, 0, 0);
+  g.drawImage(strip.paper, 0, 0);
   g.lineWidth = 6;
   g.strokeStyle = '#f4e9deee';
   const label = (text: string, t: number, side: number, font = '40px Caprasimo, Georgia, serif') => {
@@ -194,14 +194,17 @@ function drawTrek(canvas: HTMLCanvasElement, save: Save, x: number, z: number, y
     g.fillStyle = '#2a2140';
     g.fillText(text, px, up(-t) + 13);
   };
-  for (const [name, t, side] of [['Trailhead', 12, 1], ['Caribou crossing', TREK.herd, -1], ['Tolovana Crossing', TREK.river, 1], ['Windy Ridge', TREK.ridge, -1], ['Halfway Cabin', TREK.cabin, 1]] as const) {
-    label(name, t, side);
-    g.fillStyle = name === 'Halfway Cabin' && save.trek.stage ? '#f29a1f' : '#2a2140';
+  legNow().places.forEach(([from, name], i) => {
+    if (i === 1) return; // Too close to where you set out
+    const end = i === legNow().places.length - 1;
+    const t = end ? TREK.cabin : i ? from + 40 : 12;
+    label(name, t, i % 2 ? -1 : 1, `${end ? 40 : 34}px Caprasimo, Georgia, serif`);
+    g.fillStyle = end && save.trek.stage > save.trek.leg ? '#f29a1f' : '#2a2140';
     g.beginPath();
     g.arc(across(lineX(t)), up(-t), 9, 0, 7);
     g.fill();
-  }
-  label('to Quill Creek', TREK.len + 72, -1, 'italic 600 32px Figtree, sans-serif');
+  });
+  if (legIndex() < 3) label('to Quill Creek', TREK.len + 72, legNow().places.length % 2 ? -1 : 1, 'italic 600 32px Figtree, sans-serif');
   g.strokeStyle = '#b93f3a';
   g.lineWidth = 5;
   g.beginPath();

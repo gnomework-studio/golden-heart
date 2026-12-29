@@ -99,7 +99,7 @@ export function makeSite(col: Collision, halos: Halos) {
 
   // --- reusable pieces ---------------------------------------------------------------------
 
-  const cabin = (k: Kit, x: number, z: number, face: Facing, w = 6, d = 5, wallColor = LOG, roof = 0x5a3b46) => {
+  const cabin = (k: Kit, x: number, z: number, face: Facing, w = 6, d = 5, wallColor = LOG, roof = 0x5a3b46, asleep?: { panes: Kit; halos: number[] }) => {
     const y = g(x, z);
     k.at(x, y, z, TURN[face]);
     const r = rng(Math.abs(Math.round(x * 31 + z * 17)) + 1);
@@ -142,14 +142,15 @@ export function makeSite(col: Collision, halos: Halos) {
       const nz = Math.cos(ry);
       const put = (bw: number, bh: number, bd: number, color: number, u: number, py: number, out: number, o: PartOptions = {}) => k.box(bw, bh, bd, color, wx + nz * u + nx * out, py, wz - nx * u + nz * out, { ry, of: 'wood', ...o });
       put(1.2, 1.0, 0.06, 0x3a2a28, 0, 1.2, 0);
-      k.pane(1.12, 0.92, wx + nx * 0.045, 1.7, wz + nz * 0.045, ry);
+      (asleep ? asleep.panes.at(x, y, z, TURN[face]) : k).pane(1.12, 0.92, wx + nx * 0.045, 1.7, wz + nz * 0.045, ry);
       put(1.42, 0.13, 0.14, trim, 0, 2.17, 0.04);
       for (const e of [-0.65, 0.65]) put(0.13, 1.02, 0.12, trim, e, 1.18, 0.04);
       put(0.055, 0.92, 0.05, trim, 0, 1.24, 0.07);
       put(1.12, 0.05, 0.05, trim, 0, 1.68, 0.07);
       put(1.5, 0.1, 0.24, trim, 0, 1.12, 0.08);
       k.soft([[wx - nz * 0.7 + nx * 0.1, 1.25, wz + nx * 0.7 + nz * 0.1, 0.03, 0.02], [wx - nz * 0.35 + nx * 0.1, 1.27, wz + nx * 0.35 + nz * 0.1, 0.12, 0.09], [wx + nz * 0.3 + nx * 0.1, 1.26, wz - nx * 0.3 + nz * 0.1, 0.13, 0.075], [wx + nz * 0.72 + nx * 0.1, 1.25, wz - nx * 0.72 + nz * 0.1, 0.03, 0.02]], SNOW, { of: 'snow', sides: 8 });
-      halos.add(x + wx * c + wz * s, y + 1.7, z - wx * s + wz * c, 2.7);
+      const halo = halos.add(x + wx * c + wz * s, y + 1.7, z - wx * s + wz * c, 2.7);
+      asleep?.halos.push(halo);
     }
     // River-stone chimney
     const cx = w * 0.28;

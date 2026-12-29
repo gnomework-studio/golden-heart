@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { HALF, LAKE, PLACES, TRAILS, WORLD_SIZE, heightAt, landHeight, riverDistance, riverZ, surfaceAt, type Tree } from '../world/geography';
 import type { Collision } from '../world/collision';
-import { LINE_GLSL, TREK, lineX, trekHeight, trekLand } from '../world/trek';
+import { TREK, legIndex, lineX, trekGlsl, trekHeight, trekLand } from '../world/trek';
 import { ENV_FOG, ENV_GLSL, env } from './env';
 
 const N = 800;
@@ -76,7 +76,8 @@ const T_PAD = 40;
 
 function terrainMaterial(map: THREE.Texture, trek = false): THREE.Material {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
-  mat.customProgramCacheKey = () => (trek ? 'ground-trek' : 'ground-valley'); // Same function, different shader
+  const name = trek ? `ground-leg-${legIndex()}` : 'ground-valley';
+  mat.customProgramCacheKey = () => name; // Same function, different shader
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, env, { uMap: { value: map } });
     shader.vertexShader = shader.vertexShader
@@ -87,7 +88,7 @@ function terrainMaterial(map: THREE.Texture, trek = false): THREE.Material {
         varying vec3 vW;
         uniform sampler2D uMap;
         ${ENV_GLSL}
-        ${trek ? LINE_GLSL : ''}
+        ${trek ? trekGlsl() : ''}
         vec3 gNormal; float gIce, gRough; vec3 gGlow, gSpark;
         // Distance to the nearest edge of a cracked-plate pattern.
         float plates(vec2 p){
@@ -105,10 +106,10 @@ function terrainMaterial(map: THREE.Texture, trek = false): THREE.Material {
         float tt = -vW.z, mid = lineX(tt), bend = (lineX(tt+1.)-lineX(tt-1.))*.5;
         float inside = step(abs(vW.x-mid), ${TREK.strip.toFixed(1)})*step(-${T_PAD}., tt)*step(tt, ${(TREK.len + T_PAD).toFixed(1)});
         vec4 map4 = texture2D(uMap, vec2((vW.x-mid)/${(TREK.strip * 2).toFixed(1)}+.5, (tt+${T_PAD}.)/${(TREK.len + T_PAD * 2).toFixed(1)}));
-        float blow = smoothstep(${TREK.storm[0]}., ${TREK.storm[0] + 90}., tt)*(1.-smoothstep(${TREK.storm[1] - 90}., ${TREK.storm[1]}., tt));
+        float blow = blown(tt);
         float trailD = mix(7., min(7., abs(vW.x-mid)/sqrt(1.+bend*bend) + blow*(.4+2.6*texture2D(uNoise, vW.xz*.021).b)), inside), occl = map4.b*inside, wood = mix(.75, map4.a, inside);
         map4.g = 0.;
-        float riverD = max(0., abs(tt-${TREK.river}.-10.*sin((vW.x-${TREK.x}.)*.025))-16.);` : `
+        float riverD = max(0., iceDist(vW.xz, mid)+12.);` : `
         vec4 map4 = texture2D(uMap, vW.xz / ${WORLD_SIZE.toFixed(1)} + .5);
         float inside = step(max(abs(vW.x), abs(vW.z)), ${HALF.toFixed(1)});
         float trailD = mix(7., map4.r * 7., inside), occl = map4.b * inside, wood = mix(.75, map4.a, inside);
@@ -322,7 +323,9 @@ function trekMap(col: Collision, trees: readonly Tree[]): THREE.DataTexture {
 /** The White Mountains trail: a detailed ribbon in short lengths, and rough hills out to the haze. */
 export function makeTrekTerrain(col: Collision, trees: readonly Tree[]): THREE.Group {
   const group = new THREE.Group();
-  const mat = terrainMaterial(trekMap(col, trees), true);
+  const map = trekMap(col, trees);
+  const mat = terrainMaterial(map, true);
+  mat.addEventListener('dispose', () => map.dispose());
   const lay = (sides: readonly number[], rows: readonly number[], y: (x: number, z: number) => number, keep: (side: number, t: number) => boolean, shadow: boolean) => {
     const pos: number[] = [];
     const nor: number[] = [];

@@ -1,11 +1,12 @@
 import type { GnomeLook, DogLook } from '../art/creatures';
 import type { LanternId, PlaceId } from '../types';
 import { NOTES } from './extras';
+import { CIRCLE } from './trek';
 import { LANTERNS, type Save } from '../core/save';
 import { COCOA, NUGGETS, PLACES } from '../world/geography';
 
 export type PersonId = 'birdie' | 'hollis' | 'margo' | 'gus' | 'pippa' | 'sol' | 'wren' | 'juniper' | 'opal' | 'walt' | 'rowan';
-export type StoryAction = 'give-lantern' | 'start-creamers' | 'start-icepark' | 'start-dredge' | 'start-northpole' | 'run-mail' | 'take-skis' | 'start-garden' | 'trek-go' | 'trek-home' | 'trek-wood' | 'trek-light';
+export type StoryAction = 'give-lantern' | 'start-creamers' | 'start-icepark' | 'start-dredge' | 'start-northpole' | 'run-mail' | 'take-skis' | 'start-garden' | 'trek-go' | 'trek-home' | 'trek-ask' | 'trek-on' | 'trek-light';
 
 export interface Person { id: PersonId; name: string; role: string; x: number; z: number; yaw: number; voice: number; look: GnomeLook }
 
@@ -34,7 +35,7 @@ export const DOGS: readonly DogInfo[] = [
   { name: 'Nenana', line: 'Delivers. Mail, sleds, opinions.', from: 'northpole', look: { coat: 0x7d6f78, mask: 0xf7efe6, harness: 0xb45fb0 } },
 ];
 
-export const teamFor = (s: Save): DogInfo[] => (s.hasLantern ? DOGS.filter((d) => !d.from || s.lit.includes(d.from)) : []);
+export const teamFor = (s: Save): DogInfo[] => (s.hasLantern ? [...DOGS.filter((d) => !d.from || s.lit.includes(d.from)), ...(s.trek.stage >= 2 ? [CIRCLE] : [])] : []);
 
 export interface Talk { lines: string[]; choice?: { label: string; action: StoryAction } }
 
@@ -43,10 +44,15 @@ export function talkTo(id: PersonId, s: Save): Talk {
   const left = LANTERNS.length - lit;
   switch (id) {
     case 'birdie':
+      if (s.finale && s.trek.stage >= 4)
+        return {
+          lines: ['I saw it! From up in the tower, clear as anything. One small light, right on the edge of the world, and then all the rest of them.', 'There’s a row of them now, all the way north. People are already talking about making the trip. If you feel like running it again, just say.'],
+          choice: { label: 'Run the whole trail again', action: 'trek-go' },
+        };
       if (s.finale && s.trek.stage > 0)
         return {
-          lines: ['Fern radioed from the halfway cabin. Said a small person with very good dogs came out of the blow carrying a light.', 'Quill Creek is still a couple of days past Fern’s. When the pass opens, you’ll be the first to know.'],
-          choice: { label: 'Run the trail again', action: 'trek-go' },
+          lines: [['', 'Fern radioed from the halfway cabin. Said a small person with very good dogs came out of the blow carrying a light.', 'Burl says you’ve got his dog, and he’s never seen her so happy. He’s knitting more mittens.', 'Ada’s lamps are lit on the Yukon. First time all winter. One more leg to go!'][s.trek.stage], 'Your flame’s keeping warm out there. Shall I run you up the trail to where you left off?'],
+          choice: { label: 'Back to the trail', action: 'trek-go' },
         };
       if (s.finale)
         return {
@@ -181,7 +187,7 @@ export function objectiveFor(s: Save, x = s.x, z = s.z): Objective {
   if (lightable) return { text: 'Light the Heart Lantern', place: lightable, x: LANTERN_SPOT[lightable][0], z: LANTERN_SPOT[lightable][1] };
   const open = LANTERNS.filter((l) => !s.lit.includes(l));
   if (!open.length) {
-    if (s.finale && !s.trek.stage) return { text: 'Birdie has spotted something to the north', place: 'plaza', x: person('birdie').x, z: person('birdie').z };
+    if (s.finale && s.trek.stage < 4) return { text: s.trek.stage ? 'Birdie can take you back to the trail' : 'Birdie has spotted something to the north', place: 'plaza', x: person('birdie').x, z: person('birdie').z };
     if (s.finale) return { text: `Explore the valley. Cocoa found: ${s.cocoa.length} of ${COCOA.length}`, place: 'plaza', x: PLACES.plaza.x, z: PLACES.plaza.z };
     return { text: 'Climb Murphy Dome and light the beacon', place: 'dome', x: PLACES.dome.x + 1, z: PLACES.dome.z - 1 };
   }

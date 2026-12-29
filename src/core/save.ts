@@ -1,5 +1,5 @@
 import type { LanternId } from '../types';
-import { TREK, onTrek } from '../world/trek';
+import { LEGS, TREK, onTrek, setLeg } from '../world/trek';
 import { BOUND, PLACES, inBounds, TRIAL_SPOTS, type TrialId } from '../world/geography';
 
 export const LANTERNS: readonly LanternId[] = ['creamers', 'icepark', 'dredge', 'northpole'];
@@ -37,8 +37,8 @@ export interface Save {
   seeds: number[];
   fish: string[];
   bigFish: number;
-  /** Chapter two: out on the trail or not, legs finished, and Fern's favour. */
-  trek: { on: boolean; stage: number; met: boolean; wood: number[] };
+  /** Chapter two: out on the trail or not, legs finished, the leg being ridden, and how its host's favour is going. */
+  trek: { on: boolean; stage: number; leg: number; met: boolean; wood: number[] };
 }
 
 export const freshSave = (): Save => ({
@@ -46,7 +46,7 @@ export const freshSave = (): Save => ({
   met: [], places: [], started: [], ready: [], lit: [], bells: [], nuggets: [], cocoa: [],
   soaked: false, mailBest: null, finale: false, notes: [], best: {},
   skis: false, garden: false, seeds: [], fish: [], bigFish: 0,
-  trek: { on: false, stage: 0, met: false, wood: [] },
+  trek: { on: false, stage: 0, leg: 0, met: false, wood: [] },
 });
 
 /** Accepts anything that was in storage and returns something safe to play. */
@@ -66,6 +66,10 @@ export function reviveSave(raw: unknown): Save {
   const [x, z] = [num(o.x, base.x), num(o.z, base.z)];
   // Out on the trail only if the story got that far and the spot agrees
   const on = finale && t.on === true && onTrek(x) && Math.abs(x - TREK.x) < 200;
+  const stage = finale ? Math.max(0, Math.min(LEGS.length, Math.floor(num(t.stage, 0)))) : 0;
+  // Nobody can be on a leg they haven't reached
+  const leg = Math.max(0, Math.min(stage, LEGS.length - 1, Math.floor(num(t.leg, 0))));
+  setLeg(leg);
   const at = on || Math.abs(x) <= BOUND + 1 ? inBounds(x, z) : base;
   const wood = list(t.wood, upTo(3));
   return {
@@ -95,7 +99,7 @@ export function reviveSave(raw: unknown): Save {
       return typeof t === 'number' && Number.isFinite(t) && t > 0 ? [[id, t]] : [];
     })),
     finale,
-    trek: { on, stage: finale ? Math.max(0, Math.min(1, Math.floor(num(t.stage, 0)))) : 0, met: finale && t.met === true, wood },
+    trek: { on, stage, leg, met: finale && t.met === true, wood },
   };
 }
 
